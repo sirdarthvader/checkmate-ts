@@ -1,0 +1,92 @@
+import type { MouseEvent } from 'react';
+import { Box } from '@mui/material';
+
+interface WinGraphProps {
+  /** Your winning chances after each move, from the start position on. */
+  chances: readonly number[];
+  total: number;
+  current: number;
+  marks: { index: number; color: string }[];
+  onSelect: (index: number) => void;
+}
+
+/** The whole game at a glance: up is good for you. Click to jump there. */
+const WinGraph = ({
+  chances,
+  total,
+  current,
+  marks,
+  onSelect,
+}: WinGraphProps) => {
+  const x = (index: number) => (index / Math.max(1, total)) * 100;
+  const points = chances.map((chance, i) => `${x(i)},${100 - chance}`);
+  const jump = (event: MouseEvent<HTMLElement>) => {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const at = Math.round(((event.clientX - left) / width) * total);
+    onSelect(Math.max(0, Math.min(total, at)));
+  };
+  return (
+    <Box
+      onClick={jump}
+      role='img'
+      aria-label='Graph of your winning chances during the game'
+      sx={{
+        position: 'relative',
+        height: 72,
+        bgcolor: 'rgba(18, 23, 66, 0.55)',
+        borderRadius: 1,
+        cursor: 'pointer',
+      }}
+    >
+      <Box
+        component='svg'
+        viewBox='0 0 100 100'
+        preserveAspectRatio='none'
+        sx={{ display: 'block', width: '100%', height: '100%' }}
+      >
+        {points.length > 1 && (
+          <polygon
+            fill='#f3f1ea'
+            points={`0,100 ${points.join(' ')} ${x(points.length - 1)},100`}
+          />
+        )}
+        <line
+          x1={0}
+          x2={100}
+          y1={50}
+          y2={50}
+          stroke='#93a1ec'
+          strokeDasharray='4 4'
+          vectorEffect='non-scaling-stroke'
+        />
+        <line
+          x1={x(current)}
+          x2={x(current)}
+          y1={0}
+          y2={100}
+          stroke='#ff6a4d'
+          strokeWidth={3}
+          vectorEffect='non-scaling-stroke'
+        />
+      </Box>
+      {marks.map(({ index, color }) => (
+        <Box
+          key={index}
+          sx={{
+            position: 'absolute',
+            left: `${x(index)}%`,
+            top: `${Math.min(90, Math.max(10, 100 - (chances[index] ?? 50)))}%`,
+            width: 12,
+            height: 12,
+            borderRadius: '50%',
+            border: '2px solid #fff',
+            bgcolor: color,
+            transform: 'translate(-50%, -50%)',
+          }}
+        />
+      ))}
+    </Box>
+  );
+};
+
+export default WinGraph;

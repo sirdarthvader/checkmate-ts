@@ -1,0 +1,60 @@
+/* What the board overlay draws, and how it moves. */
+
+@keyframes arrow-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ring-pulse {
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.25);
+  }
+}
+
+.arrow-shaft {
+  stroke-dasharray: 1;
+  animation: arrow-draw 0.45s ease-out;
+}
+
+.arrow-head {
+  animation: fade-in 0.15s 0.35s ease-out backwards;
+}
+
+.ring,
+.badge {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ring {
+  animation: ring-pulse 1s ease-in-out 3;
+}
+
+.badge {
+  animation: badge-pop 0.35s 0.2s ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow-shaft,
+  .arrow-head,
+  .ring,
+  .badge {
+    animation: none;
+  }
+}
