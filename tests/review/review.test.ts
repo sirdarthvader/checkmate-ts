@@ -81,6 +81,24 @@ describe('teach', () => {
     );
   });
 
+  it('gives the mating move, and why it is mate, when yours only checks', () => {
+    // From a played-out game: 1.Qf5+ let the king out to h6.
+    const ply = from('8/1B6/5Q2/7k/7P/8/6K1/4B3 w - - 0 60', 'Qf5+');
+    const before = { mate: 1, line: ['b7f3'] };
+    const after = { mate: -2, line: ['h5h6', 'e1d2'] };
+    const lesson = teach(ply, before, after, gradeMove(ply.uci, before, after));
+    expect(lesson.problem.steps[1].san).toBe('Kh6');
+    expect(lesson.problem.text).toContain(
+      'Qf5+ is check, but not checkmate: they have Kh6.',
+    );
+    // Qg5 is mate as well.
+    expect(lesson.think.hint).toContain('2 of them end the game.');
+    expect(lesson.better.text).toBe('Bf3# ends the game.');
+    expect(lesson.better.steps[0].caption).toBe(
+      'Your bishop goes to f3. Checkmate. Every square around the king is covered or blocked.',
+    );
+  });
+
   it('points at the capture that costs a piece, not at a swap before it', () => {
     // 8.Nxb5 from the same game. Black swaps bishops, then takes the knight.
     const ply = from(

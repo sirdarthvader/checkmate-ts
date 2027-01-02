@@ -106,7 +106,11 @@ export function teach(
     const material =
       lost && loss.net < 0 ? `If they answer well, ${lost}. ` : '';
     if (theme === 'missedMate') {
-      return `${material}${
+      const escape =
+        reply && ply.san.endsWith('+')
+          ? `${ply.san} is check, but not checkmate: they have ${reply.san}. `
+          : '';
+      return `${escape}${material}${
         graded.after > 90
           ? 'You were still winning, but every extra move is another chance to slip.'
           : chances
@@ -215,10 +219,15 @@ function thinkingFor(
       checks.length === 1
         ? 'You had one check'
         : `You had ${checks.length} checks`;
+    const mates = checks.filter((check) => isMate(position, check)).length;
     return {
       question,
       hint: `${count}, shown by the arrows. ${
-        yourMate === 1 ? 'One ends the game.' : 'One starts a forced checkmate.'
+        yourMate !== 1
+          ? 'One starts a forced checkmate.'
+          : mates > 1
+            ? `${mates} of them end the game.`
+            : 'One ends the game.'
       }`,
       arrows: checks.map(toArrow),
       rings: [squareName(position.kingSquare(enemy))],
@@ -281,6 +290,13 @@ function thinkingFor(
     arrows: [],
     rings: [best.from],
   };
+}
+
+function isMate(position: Position, move: Move): boolean {
+  position.make(move);
+  const mate = position.inCheck() && legalMoves(position).length === 0;
+  position.unmake(move);
+  return mate;
 }
 
 function betterText(

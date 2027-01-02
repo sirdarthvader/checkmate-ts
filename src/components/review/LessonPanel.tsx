@@ -269,7 +269,7 @@ const TrialResult = ({ trial }: { trial: Trial | null }) => {
 };
 
 /** The moves being acted out. Each one can be clicked to go back to it. */
-const Line = ({
+export const Line = ({
   steps,
   step,
   onStep,
