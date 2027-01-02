@@ -4,6 +4,7 @@ const STORE = 'results';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    // The app's old name. Changing it would lose everyone's saved progress.
     const request = indexedDB.open('checkmate-ts', 1);
     request.onupgradeneeded = () =>
       request.result.createObjectStore(STORE, { autoIncrement: true });

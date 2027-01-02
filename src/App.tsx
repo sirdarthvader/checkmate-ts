@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Container, Stack, Typography } from '@mui/material';
+import { Alert, Box, Container, Link, Stack, Typography } from '@mui/material';
 import ChessGame from './components/ChessGame';
 import ForkLesson from './components/lesson/ForkLesson';
 import Ladder from './components/Ladder';
@@ -57,6 +57,8 @@ const LadderScreen = () => {
   );
 };
 
+const SOURCE = 'https://github.com/sirdarthvader/checkmate-ts';
+
 const SCREENS = [
   { id: 'review', label: 'Review a game', Screen: ReviewScreen },
   { id: 'lessons', label: 'Lessons', Screen: ForkLesson },
@@ -94,7 +96,7 @@ const App = () => {
         }}
       >
         <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', py: 1 }}>
-          CheckmateTS
+          Hanging Queen
         </Typography>
         <Box component='nav' sx={{ display: 'flex' }}>
           {SCREENS.map(({ id, label }) => (
@@ -122,6 +124,15 @@ const App = () => {
       <main>
         {SCREENS.map(({ id, Screen }) => id === current && <Screen key={id} />)}
       </main>
+      <Box component='footer' sx={{ px: 2, py: 3, textAlign: 'center' }}>
+        <Typography variant='body2' color='text.secondary'>
+          Free software under the GPLv3, with analysis by{' '}
+          <Link href='https://github.com/nmrugg/stockfish.js'>
+            Stockfish.js 16
+          </Link>
+          . <Link href={SOURCE}>Source and licence</Link>
+        </Typography>
+      </Box>
     </>
   );
 };

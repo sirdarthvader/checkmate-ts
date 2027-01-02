@@ -1,0 +1,6 @@
+{
+  // Hosts the built app on Cloudflare as plain files. There is no server code.
+  "name": "hanging-queen",
+  "compatibility_date": "2027-01-01",
+  "assets": { "directory": "./dist" },
+}

@@ -1,4 +1,4 @@
-# CheckmateTS
+# Hanging Queen
 
 Learn chess backwards. Most courses go from openings to a full game, and people
 get lost in the middle. Here you start near the end, so every session finishes
@@ -35,6 +35,13 @@ npm run dev
 
 `npm test`, `npm run lint` and `npm run build` check it.
 
+## Put it online
+
+The app is plain files with no server. In Cloudflare, create a Worker from this
+GitHub repo with `npm run build` as the build command and `npx wrangler deploy`
+as the deploy command. Each push to `main` then updates the site. Its name and
+folder are in `wrangler.jsonc`.
+
 ## How it fits together
 
 | Folder           | Job                                                   |
@@ -60,6 +67,10 @@ using 675 games from the [Lichess database](https://database.lichess.org) (CC0).
 
 The lesson puzzles are from the [Lichess puzzle database](https://database.lichess.org/#puzzles),
 which is in the public domain (CC0).
+
+## Licence
+
+GPLv3, the same as Stockfish, which the app includes. See `LICENSE`.
 
 ## Roadmap
 
