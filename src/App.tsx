@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Container, Stack, Typography } from '@mui/material';
 import ChessGame from './components/ChessGame';
+import ForkLesson from './components/lesson/ForkLesson';
 import Ladder from './components/Ladder';
 import OpeningsScreen from './components/OpeningsScreen';
 import ReviewScreen from './components/review/ReviewScreen';
@@ -58,6 +59,7 @@ const LadderScreen = () => {
 
 const SCREENS = [
   { id: 'review', label: 'Review a game', Screen: ReviewScreen },
+  { id: 'lessons', label: 'Lessons', Screen: ForkLesson },
   { id: 'openings', label: 'Openings', Screen: OpeningsScreen },
   { id: 'ladder', label: 'Endgame ladder', Screen: LadderScreen },
 ];
