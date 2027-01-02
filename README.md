@@ -13,6 +13,8 @@ a game. The opponent is a chess engine written from scratch in this repo.
   play, with hints that start from what the other side threatens. No export
   needed: games come from both sites' public APIs. Chess.com leaves out bot
   games, so paste their PGN.
+- **Send someone their games.** The address always names the player on screen, as
+  in `?site=lichess&user=someone`. `site` is `chesscom` or `lichess`.
 - **Play the other version.** From a better move you can carry on the game
   yourself. The computer answers at your opponent's rating, warns you before a
   mistake sticks, and a second line on the graph compares it with the real game.

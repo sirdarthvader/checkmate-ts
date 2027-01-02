@@ -14,6 +14,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { OnlineGame, SiteId, Speed } from '../../review/online';
+import { linkToPlayer, playerFromLink } from '../../review/link';
 import { SITES, ratingIn } from '../../review/sites';
 import { parsePgn } from '../../review/pgn';
 import {
@@ -48,15 +49,19 @@ const MAX_PLAYERS = 8;
 
 const ReviewScreen = () => {
   const [players, setPlayers] = useState(loadPlayers);
+  /** A link can name the player. Otherwise it is whoever you last looked up. */
+  const [first] = useState<Player | undefined>(
+    () => playerFromLink(window.location.search, players) ?? players[0],
+  );
   /** What is typed in the form. */
   const [draft, setDraft] = useState<Player>(
-    () => players[0] ?? { site: 'chesscom', name: '', isMe: true },
+    () => first ?? { site: 'chesscom', name: '', isMe: true },
   );
   /** Whose games are listed. A new object asks for a reload. */
   const [search, setSearch] = useState<{
     player: Player;
     speed: Speed | null;
-  } | null>(() => (players[0] ? { player: players[0], speed: null } : null));
+  } | null>(() => (first ? { player: first, speed: null } : null));
   const [games, setGames] = useState<OnlineGame[] | null>(null);
   const [error, setError] = useState('');
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
@@ -69,6 +74,12 @@ const ReviewScreen = () => {
     const controller = new AbortController();
     setGames(null);
     setError('');
+    // Keep the address ready to copy and send.
+    window.history.replaceState(
+      null,
+      '',
+      linkToPlayer(window.location.search, player) + window.location.hash,
+    );
     site.fetchGames(player.name, speed, controller.signal).then(
       (found) => {
         if (controller.signal.aborted) return;
