@@ -57,7 +57,7 @@ const LadderScreen = () => {
   );
 };
 
-const SOURCE = 'https://github.com/sirdarthvader/checkmate-ts';
+const SOURCE = 'https://github.com/sirdarthvader/hanging-queen';
 
 const SCREENS = [
   { id: 'review', label: 'Review a game', Screen: ReviewScreen },
