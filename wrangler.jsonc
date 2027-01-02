@@ -1,6 +1,8 @@
 {
   // Hosts the built app on Cloudflare as plain files. There is no server code.
-  "name": "hanging-queen",
+  // Must match the project name in Cloudflare. It is the first part of the
+  // address, play.hangingqueen.workers.dev.
+  "name": "play",
   "compatibility_date": "2027-01-01",
   "assets": { "directory": "./dist" },
 }
