@@ -1,17 +1,13 @@
 import type { ReactNode } from 'react';
 import { Box, Stack } from '@mui/material';
 
-/** The row of buttons under a board. Greyed-out ones must show on blue. */
+/** The row of buttons under a board. */
 export const controls = {
   justifyContent: 'center',
   '& button': { minWidth: 44 },
-  '& button.Mui-disabled': {
-    color: 'rgba(255, 255, 255, 0.5)',
-    bgcolor: 'rgba(255, 255, 255, 0.15)',
-  },
 };
 
-/** A board on the blue field, with the words that go with it alongside. */
+/** A board on its own field, with the words that go with it alongside. */
 export const Screen = ({
   left,
   children,
@@ -26,12 +22,12 @@ export const Screen = ({
         xs: 'minmax(0, 1fr)',
         md: 'minmax(0, 1.1fr) minmax(0, 1fr)',
       },
-      minHeight: { md: 'calc(100dvh - 57px)' },
+      minHeight: { md: 'calc(100dvh - 56px)' },
     }}
   >
     <Box
       sx={{
-        bgcolor: 'primary.main',
+        bgcolor: 'var(--stage)',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-start',
@@ -40,8 +36,8 @@ export const Screen = ({
     >
       {/* Leave room below the board, so the controls stay in view. */}
       <Stack
-        spacing={1.5}
-        sx={{ width: '100%', maxWidth: 'max(300px, calc(100dvh - 260px))' }}
+        spacing={2}
+        sx={{ width: '100%', maxWidth: 'max(300px, calc(100dvh - 270px))' }}
       >
         {left}
       </Stack>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, useMediaQuery } from '@mui/material';
 import { Chessboard } from 'react-chessboard';
 import { parseFen } from '../rules/fen';
@@ -27,6 +27,8 @@ interface BoardProps {
   badge?: { square: string; text: string; color: string };
   /** When given, the side to move can be played by dragging or clicking. */
   onMove?: (uci: string) => void;
+  /** Drops confetti over the board. */
+  celebrate?: boolean;
 }
 
 /** A chessboard that can also point at things. */
@@ -39,6 +41,7 @@ const Board = ({
   rings = [],
   badge,
   onMove,
+  celebrate = false,
 }: BoardProps) => {
   const [picked, setPicked] = useState<{ square: string; fen: string }>();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -46,6 +49,18 @@ const Board = ({
     () => (onMove ? legalMoves(parseFen(fen)) : []),
     [fen, onMove],
   );
+  const checked = useMemo(() => {
+    const position = parseFen(fen);
+    return position.inCheck()
+      ? squareName(position.kingSquare(position.turn))
+      : undefined;
+  }, [fen]);
+  const taken = useCapture(fen, lastMove?.to);
+  // A piece about to be lost hangs by a thread, and looks it.
+  const hanging = [
+    ...arrows.filter(({ tone }) => tone === 'bad').map(({ to }) => to),
+    ...rings.filter(({ tone }) => tone === 'bad').map(({ square }) => square),
+  ];
   // A square picked in an earlier position no longer means anything.
   const selected = onMove && picked?.fen === fen ? picked.square : undefined;
 
@@ -73,15 +88,16 @@ const Board = ({
     styles[lastMove.from] = { backgroundColor: colors.lastMove };
     styles[lastMove.to] = { backgroundColor: colors.lastMove };
   }
+  if (checked) styles[checked] = { backgroundColor: colors.check };
   if (selected) {
-    styles[selected] = { backgroundColor: 'rgba(255, 106, 77, 0.6)' };
+    styles[selected] = { backgroundColor: colors.selected };
     for (const move of moves) {
       if (squareName(move.from) !== selected) continue;
       const to = squareName(move.to);
       styles[to] = {
         ...styles[to],
         backgroundImage:
-          'radial-gradient(circle, rgba(18, 23, 66, 0.45) 20%, transparent 22%)',
+          'radial-gradient(circle, rgba(26, 26, 30, 0.5) 18%, transparent 20%)',
       };
     }
   }
@@ -96,7 +112,23 @@ const Board = ({
   };
 
   return (
-    <Box sx={{ position: 'relative', width: '100%' }}>
+    <Box
+      sx={{
+        position: 'relative',
+        width: '100%',
+        ...Object.fromEntries(
+          hanging.map((square) => [
+            `& [data-square="${square}"] [data-piece] svg`,
+            { animation: 'dangle 1.1s ease-in-out infinite' },
+          ]),
+        ),
+        ...(selected && {
+          [`& [data-square="${selected}"] [data-piece] svg`]: {
+            transform: 'translateY(-6%) scale(1.08)',
+          },
+        }),
+      }}
+    >
       <Chessboard
         id={id}
         position={fen}
@@ -112,7 +144,7 @@ const Board = ({
         customLightSquareStyle={{ backgroundColor: colors.light }}
         customDarkSquareStyle={{ backgroundColor: colors.dark }}
         customBoardStyle={{ borderRadius: '4px', overflow: 'hidden' }}
-        customNotationStyle={{ color: colors.hint, fontWeight: '700' }}
+        customNotationStyle={{ color: colors.ink, fontWeight: '700' }}
       />
       <Box
         component='svg'
@@ -151,6 +183,8 @@ const Board = ({
             color={colors[tone]}
           />
         ))}
+        {taken && <Burst key={fen} {...centre(taken)} />}
+        {celebrate && <Confetti />}
         {badge && (
           <g
             key={`${fen}${badge.square}${badge.text}`}
@@ -171,7 +205,7 @@ const Board = ({
               fontSize={0.26}
               textAnchor='middle'
               dominantBaseline='central'
-              fill='#fff'
+              fill='var(--on-grade)'
             >
               {badge.text}
             </text>
@@ -181,6 +215,78 @@ const Board = ({
     </Box>
   );
 };
+
+/** The square where a piece was just taken, if the last step took one. */
+const useCapture = (fen: string, to?: string) => {
+  const before = useRef(fen);
+  const [taken, setTaken] = useState<{ fen: string; square: string }>();
+  useEffect(() => {
+    if (before.current === fen) return;
+    const count = (position: string) =>
+      position.split(' ')[0].replace(/[^a-z]/gi, '').length;
+    // Jumping through the game changes more than one piece, and isn't a capture.
+    if (to && count(before.current) === count(fen) + 1) {
+      setTaken({ fen, square: to });
+    }
+    before.current = fen;
+  }, [fen, to]);
+  return taken?.fen === fen ? taken.square : undefined;
+};
+
+const SCRAPS = ['#ff8352', '#e8c34a', '#fff', '#55565e'];
+
+/** Scraps of card flying off a captured piece. */
+const Burst = ({ x, y }: Point) => (
+  <g transform={`translate(${x} ${y})`}>
+    {Array.from({ length: 10 }, (_, i) => {
+      const angle = (i / 10) * 2 * Math.PI;
+      const reach = 0.65 + (i % 3) * 0.16;
+      return (
+        <rect
+          key={i}
+          className='scrap'
+          x={-0.07}
+          y={-0.07}
+          width={0.14}
+          height={0.14}
+          fill={SCRAPS[i % SCRAPS.length]}
+          style={
+            {
+              '--x': `${Math.cos(angle) * reach}px`,
+              '--y': `${Math.sin(angle) * reach}px`,
+            } as CSSProperties
+          }
+        />
+      );
+    })}
+  </g>
+);
+
+/** Falls from above the board, once. */
+const Confetti = () => (
+  <>
+    {Array.from({ length: 44 }, (_, i) => (
+      <rect
+        key={i}
+        className='confetti'
+        x={((i * 37) % 80) / 10}
+        y={-0.4}
+        width={0.14 + (i % 3) * 0.05}
+        height={0.24}
+        rx={i % 2 ? 0.1 : 0.02}
+        fill={SCRAPS[i % SCRAPS.length]}
+        style={
+          {
+            '--x': `${((i * 13) % 20) / 10 - 1}px`,
+            '--turn': `${360 + ((i * 71) % 540)}deg`,
+            animationDelay: `${(i * 29) % 700}ms`,
+            animationDuration: `${1500 + ((i * 53) % 900)}ms`,
+          } as CSSProperties
+        }
+      />
+    ))}
+  </>
+);
 
 /** Short arrows go on top, or a long one along the same line hides them. */
 const longestFirst = (arrows: BoardArrow[]) => {

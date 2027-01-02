@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Container, Link, Stack, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Container,
+  IconButton,
+  Link,
+  Stack,
+  Typography,
+} from '@mui/material';
+import { useColorScheme } from '@mui/material/styles';
+import DarkMode from '@mui/icons-material/DarkMode';
+import LightMode from '@mui/icons-material/LightMode';
 import ChessGame from './components/ChessGame';
 import ForkLesson from './components/lesson/ForkLesson';
 import Ladder from './components/Ladder';
@@ -33,8 +44,8 @@ const LadderScreen = () => {
   };
 
   return (
-    <Container maxWidth='md' sx={{ py: 4 }}>
-      <Stack spacing={4}>
+    <Container maxWidth='lg' sx={{ py: 5 }}>
+      <Stack spacing={5}>
         <div>
           <Typography variant='h4' component='h1' gutterBottom>
             Practise finishing games
@@ -60,15 +71,31 @@ const LadderScreen = () => {
 const SOURCE = 'https://github.com/sirdarthvader/hanging-queen';
 
 const SCREENS = [
-  { id: 'review', label: 'Review a game', Screen: ReviewScreen },
+  { id: 'review', label: 'Review', Screen: ReviewScreen },
   { id: 'lessons', label: 'Lessons', Screen: ForkLesson },
   { id: 'openings', label: 'Openings', Screen: OpeningsScreen },
-  { id: 'ladder', label: 'Endgame ladder', Screen: LadderScreen },
+  { id: 'ladder', label: 'Endgames', Screen: LadderScreen },
 ];
 
 const screenFromUrl = () =>
   SCREENS.find(({ id }) => id === window.location.hash.slice(1))?.id ??
   SCREENS[0].id;
+
+/** Follows the device until you choose for yourself. */
+const ModeSwitch = () => {
+  const { mode, systemMode, setMode } = useColorScheme();
+  const isDark = (mode === 'system' ? systemMode : mode) === 'dark';
+  return (
+    <IconButton
+      color='inherit'
+      aria-label={isDark ? 'Use light mode' : 'Use dark mode'}
+      onClick={() => setMode(isDark ? 'light' : 'dark')}
+      sx={{ ml: 'auto' }}
+    >
+      {isDark ? <LightMode /> : <DarkMode />}
+    </IconButton>
+  );
+};
 
 const App = () => {
   const [current, setCurrent] = useState(screenFromUrl);
@@ -85,20 +112,30 @@ const App = () => {
       <Box
         component='header'
         sx={{
-          bgcolor: 'primary.main',
-          color: '#fff',
+          bgcolor: 'background.paper',
+          borderBottom: 1,
+          borderColor: 'divider',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           columnGap: 4,
-          px: { xs: 2, md: 3 },
-          borderBottom: '1px solid rgba(255, 255, 255, 0.25)',
+          px: { xs: 1.5, md: 3 },
         }}
       >
-        <Typography sx={{ fontWeight: 800, fontSize: '1.2rem', py: 1 }}>
-          Hanging Queen
-        </Typography>
-        <Box component='nav' sx={{ display: 'flex' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: 56 }}>
+          <img src='/icon.svg' alt='' width={28} height={28} />
+          <Typography sx={{ fontWeight: 800, fontSize: '1.15rem' }}>
+            Hanging Queen
+          </Typography>
+        </Box>
+        <Box
+          component='nav'
+          sx={{
+            display: 'flex',
+            order: { xs: 1, sm: 0 },
+            width: { xs: '100%', sm: 'auto' },
+          }}
+        >
           {SCREENS.map(({ id, label }) => (
             <Box
               key={id}
@@ -106,20 +143,30 @@ const App = () => {
               href={`#${id}`}
               aria-current={current === id ? 'page' : undefined}
               sx={{
-                color: 'inherit',
+                color: current === id ? 'text.primary' : 'text.secondary',
                 textDecoration: 'none',
                 fontWeight: 600,
-                px: { xs: 1, sm: 1.5 },
-                py: 1.75,
-                borderBottom: '4px solid',
-                borderColor: current === id ? 'secondary.main' : 'transparent',
-                '&:focus-visible': { outline: '2px solid #fff' },
+                px: { xs: 1.25, sm: 1.5 },
+                height: { xs: 40, sm: 56 },
+                display: 'flex',
+                alignItems: 'center',
+                borderBlock: '3px solid transparent',
+                borderBottomColor:
+                  current === id ? 'primary.main' : 'transparent',
+                transition: 'color 0.15s, border-color 0.15s',
+                '&:hover': { color: 'text.primary' },
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: -4,
+                },
               }}
             >
               {label}
             </Box>
           ))}
         </Box>
+        <ModeSwitch />
       </Box>
       <main>
         {SCREENS.map(({ id, Screen }) => id === current && <Screen key={id} />)}

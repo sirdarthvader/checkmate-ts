@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -30,10 +31,23 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Hanging Queen: a chess queen swinging from a string over a board"
+      content="Hanging Queen: a white queen about to be taken on a grey chess board"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Hanging Queen</title>
+    <script>
+      // Pick light or dark before the first paint, so the page doesn't flash.
+      try {
+        const mode = localStorage.getItem('mui-mode') || 'system';
+        const dark =
+          mode === 'dark' ||
+          (mode === 'system' &&
+            matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.add(dark ? 'dark' : 'light');
+      } catch {
+        // Without storage the app picks once it has loaded.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

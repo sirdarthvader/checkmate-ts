@@ -9,6 +9,8 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
 import { OPENINGS, Opening } from '../openings/openings';
 import { START_FEN } from '../rules/fen';
 import { parsePgn } from '../review/pgn';
@@ -51,7 +53,8 @@ const OpeningsScreen = () => {
               sx={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-                gap: 3,
+                columnGap: 4,
+                rowGap: 5,
                 alignItems: 'start',
               }}
             >
@@ -89,7 +92,11 @@ const OpeningTile = ({
         font: 'inherit',
         borderRadius: 1,
         '&:hover h3, &:focus-visible h3': { textDecoration: 'underline' },
-        '&:focus-visible': { outline: '3px solid #ff6a4d', outlineOffset: 4 },
+        '&:focus-visible': {
+          outline: '3px solid',
+          outlineColor: 'primary.main',
+          outlineOffset: 4,
+        },
       }}
     >
       <Box sx={{ pointerEvents: 'none' }} aria-hidden>
@@ -99,7 +106,7 @@ const OpeningTile = ({
           orientation={opening.side}
         />
       </Box>
-      <Typography variant='h6' component='h3' sx={{ mt: 1 }}>
+      <Typography variant='h6' component='h3' sx={{ mt: 1.25 }}>
         {opening.name}
       </Typography>
       {opening.goodFirstChoice && (
@@ -175,6 +182,7 @@ const OpeningTrainer = ({
         <>
           <Board
             id='opening-board'
+            celebrate={practising && isOver}
             fen={shown?.fenAfter ?? START_FEN}
             orientation={opening.side}
             lastMove={
@@ -199,7 +207,7 @@ const OpeningTrainer = ({
                 disabled={current === 0}
                 onClick={() => goTo(current - 1)}
               >
-                ◀
+                <ChevronLeft />
               </Button>
               <Button
                 variant='contained'
@@ -216,7 +224,7 @@ const OpeningTrainer = ({
                 disabled={isOver}
                 onClick={() => goTo(current + 1)}
               >
-                ▶
+                <ChevronRight />
               </Button>
             </Stack>
           )}
@@ -286,8 +294,9 @@ const OpeningTrainer = ({
                       px: 1,
                       py: 0.5,
                       borderRadius: 1,
-                      bgcolor: current === i + 1 ? '#e3e7ff' : 'transparent',
-                      '&:hover, &:focus-visible': { bgcolor: '#eef0ff' },
+                      bgcolor:
+                        current === i + 1 ? 'action.selected' : 'transparent',
+                      '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
                     }}
                   >
                     <Box component='span' sx={{ color: 'text.secondary' }}>

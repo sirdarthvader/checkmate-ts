@@ -1,3 +1,44 @@
+/* Colours for the board and graph. The rest are in theme.ts. */
+:root {
+  --stage: #e4e4e8;
+  --square-light: #ececee;
+  --square-dark: #a0a2aa;
+  --square-last: #e8c34a;
+  --square-selected: #f0955f;
+  --square-check: #e2574c;
+  --square-ink: #1a1a1e;
+  --arrow-good: #0b7a46;
+  --arrow-bad: #c4161c;
+  --arrow-hint: #1a1a1e;
+  --grade-best: #14713f;
+  --grade-inaccuracy: #8a6100;
+  --grade-mistake: #b04a00;
+  --grade-blunder: #b3261e;
+  --grade-mate: #7a1fa2;
+  --on-grade: #fff;
+  --graph-field: #55565e;
+  --graph-area: #fff;
+  --graph-middle: #9a9ba3;
+  --graph-branch: #f0bd2e;
+}
+
+.dark {
+  --stage: #0f0f11;
+  --square-light: #d2d3d8;
+  --square-dark: #73757f;
+  --square-last: #d8b13c;
+  --square-selected: #ff9a6b;
+  --grade-best: #63cf95;
+  --grade-inaccuracy: #e6c04a;
+  --grade-mistake: #ffa25c;
+  --grade-blunder: #ff8a80;
+  --grade-mate: #d6a0f0;
+  --on-grade: #17171a;
+  --graph-field: #2c2c31;
+  --graph-area: #d2d3d8;
+  --graph-middle: #73757f;
+}
+
 /* What the board overlay draws, and how it moves. */
 
 @keyframes arrow-draw {
@@ -50,7 +91,79 @@
   animation: badge-pop 0.35s 0.2s ease-out backwards;
 }
 
+/* A piece that can be taken swings from the top of its square. */
+@keyframes dangle {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes scrap-fly {
+  from {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  to {
+    transform: translate(var(--x), var(--y)) rotate(200deg) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti-fall {
+  from {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--x), 9px) rotate(var(--turn));
+    opacity: 0;
+  }
+}
+
+@keyframes mark-drop {
+  from {
+    transform: translate(-50%, -400%);
+  }
+}
+
+[data-piece] svg {
+  transform-origin: 50% 0;
+  transition: transform 0.12s ease-out;
+}
+
+.scrap,
+.confetti {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+/* Waits for the capturing piece to land. */
+.scrap {
+  animation: scrap-fly 0.55s 0.25s cubic-bezier(0.1, 0.7, 0.4, 1);
+}
+
+.confetti {
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.2, 0.7, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-piece] svg {
+    animation: none !important;
+  }
+
+  .scrap,
+  .confetti {
+    display: none;
+  }
+
   .arrow-shaft,
   .arrow-head,
   .ring,

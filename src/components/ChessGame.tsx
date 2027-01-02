@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { Chessboard } from 'react-chessboard';
 import type { SearchResult } from '../engine/search';
 import type { SearchRequest } from '../engine/worker';
 import type { Rung } from '../ladder/rungs';
 import { parseFen } from '../rules/fen';
-import { Game, GameStatus, playMove, startGame } from '../rules/game';
-import { legalMoves } from '../rules/moves';
-import { EMPTY, QUEEN, WHITE } from '../rules/pieces';
+import { GameStatus, playMove, startGame } from '../rules/game';
+import { WHITE } from '../rules/pieces';
 import type { Move } from '../rules/position';
-import { parseSquare, squareName } from '../rules/squares';
-import { board } from '../styles/theme';
+import { squareName } from '../rules/squares';
+import { findUci } from '../review/pgn';
+import Board from './Board';
 import MoveHistory from './MoveHistory';
 
 interface ChessGameProps {
@@ -33,7 +32,6 @@ const DRAW_REASONS: Partial<Record<GameStatus, string>> = {
 
 const ChessGame = ({ play, onFinish }: ChessGameProps) => {
   const [game, setGame] = useState(() => startGame(play.createFen()));
-  const [selected, setSelected] = useState<string | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
   const [engineFailed, setEngineFailed] = useState(false);
 
@@ -42,15 +40,10 @@ const ChessGame = ({ play, onFinish }: ChessGameProps) => {
   const isMyTurn = !isOver && position.turn === WHITE;
   const isThinking = !isOver && !isMyTurn;
   const won = game.status === 'checkmate' && position.turn !== WHITE;
-  const moves = useMemo(
-    () => (isMyTurn ? legalMoves(position) : []),
-    [isMyTurn, position],
-  );
 
   const advance = (move: Move) => {
     const next = playMove(game, move);
     setGame(next);
-    setSelected(null);
     if (next.status !== 'playing') {
       onFinish(next.status === 'checkmate' && move.piece < 8);
     }
@@ -80,32 +73,18 @@ const ChessGame = ({ play, onFinish }: ChessGameProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isThinking, game.fen, play.depth]);
 
-  const tryMove = (from: string, to: string): boolean => {
-    const move = moves.find(
-      (m) =>
-        squareName(m.from) === from &&
-        squareName(m.to) === to &&
-        (m.promotion === EMPTY || m.promotion === QUEEN),
-    );
+  const tryMove = (uci: string) => {
+    const move = findUci(position, uci);
     if (move) advance(move);
-    return move !== undefined;
-  };
-
-  const handleSquareClick = (square: string) => {
-    if (selected && tryMove(selected, square)) return;
-    const canMove = moves.some((move) => squareName(move.from) === square);
-    setSelected(canMove && square !== selected ? square : null);
   };
 
   const giveUp = () => {
     setGaveUp(true);
-    setSelected(null);
     onFinish(false);
   };
 
   const startNext = () => {
     setGame(startGame(play.createFen()));
-    setSelected(null);
     setGaveUp(false);
     setEngineFailed(false);
   };
@@ -113,19 +92,20 @@ const ChessGame = ({ play, onFinish }: ChessGameProps) => {
   return (
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
       <Box sx={{ width: '100%', maxWidth: 520 }}>
-        <Chessboard
+        <Board
           id='rung-board'
-          position={game.fen}
-          animationDuration={200}
-          arePiecesDraggable={isMyTurn}
-          isDraggablePiece={({ piece }) => piece.startsWith('w')}
-          autoPromoteToQueen
-          onPieceDragBegin={(_piece, square) => setSelected(square)}
-          onPieceDrop={tryMove}
-          onSquareClick={handleSquareClick}
-          customSquareStyles={squareStyles(game, selected, moves)}
-          customLightSquareStyle={{ backgroundColor: board.light }}
-          customDarkSquareStyle={{ backgroundColor: board.dark }}
+          fen={game.fen}
+          orientation='white'
+          lastMove={
+            game.lastMove
+              ? {
+                  from: squareName(game.lastMove.from),
+                  to: squareName(game.lastMove.to),
+                }
+              : undefined
+          }
+          onMove={isMyTurn ? tryMove : undefined}
+          celebrate={won}
         />
       </Box>
       <Stack spacing={2} sx={{ flex: 1, minWidth: 220 }}>
@@ -168,42 +148,5 @@ const ChessGame = ({ play, onFinish }: ChessGameProps) => {
     </Stack>
   );
 };
-
-type SquareStyles = Record<string, Record<string, string>>;
-
-/** Marks the last move, a checked king, and where the chosen piece can go. */
-function squareStyles(
-  game: Game,
-  selected: string | null,
-  moves: Move[],
-): SquareStyles {
-  const styles: SquareStyles = {};
-  const { lastMove } = game;
-  if (lastMove) {
-    for (const square of [lastMove.from, lastMove.to]) {
-      styles[squareName(square)] = {
-        backgroundColor: 'rgba(255, 213, 0, 0.4)',
-      };
-    }
-  }
-  const position = parseFen(game.fen);
-  if (position.inCheck()) {
-    const king = squareName(position.kingSquare(position.turn));
-    styles[king] = { backgroundColor: 'rgba(211, 47, 47, 0.65)' };
-  }
-  if (selected) {
-    styles[selected] = { backgroundColor: 'rgba(25, 118, 210, 0.45)' };
-    for (const move of moves) {
-      if (move.from !== parseSquare(selected)) continue;
-      const to = squareName(move.to);
-      styles[to] = {
-        ...styles[to],
-        backgroundImage:
-          'radial-gradient(circle, rgba(0, 0, 0, 0.35) 20%, transparent 22%)',
-      };
-    }
-  }
-  return styles;
-}
 
 export default ChessGame;

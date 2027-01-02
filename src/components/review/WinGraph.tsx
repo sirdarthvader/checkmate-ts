@@ -37,7 +37,7 @@ const WinGraph = ({
       sx={{
         position: 'relative',
         height: 72,
-        bgcolor: 'rgba(18, 23, 66, 0.55)',
+        bgcolor: 'var(--graph-field)',
         borderRadius: 1,
         cursor: onSelect && 'pointer',
       }}
@@ -46,11 +46,16 @@ const WinGraph = ({
         component='svg'
         viewBox='0 0 100 100'
         preserveAspectRatio='none'
-        sx={{ display: 'block', width: '100%', height: '100%' }}
+        sx={{
+          display: 'block',
+          width: '100%',
+          height: '100%',
+          borderRadius: 1,
+        }}
       >
         {points.length > 1 && (
           <polygon
-            fill='#f3f1ea'
+            fill='var(--graph-area)'
             points={`0,100 ${points.join(' ')} ${x(points.length - 1)},100`}
           />
         )}
@@ -59,14 +64,14 @@ const WinGraph = ({
           x2={100}
           y1={50}
           y2={50}
-          stroke='#93a1ec'
+          stroke='var(--graph-middle)'
           strokeDasharray='4 4'
           vectorEffect='non-scaling-stroke'
         />
         {branch && branch.chances.length > 1 && (
           <polyline
             fill='none'
-            stroke='#ffd36b'
+            stroke='var(--graph-branch)'
             strokeWidth={4}
             strokeLinejoin='round'
             vectorEffect='non-scaling-stroke'
@@ -80,7 +85,7 @@ const WinGraph = ({
           x2={x(current)}
           y1={0}
           y2={100}
-          stroke='#ff6a4d'
+          stroke='#ff6a33'
           strokeWidth={3}
           vectorEffect='non-scaling-stroke'
         />
@@ -98,6 +103,7 @@ const WinGraph = ({
             border: '2px solid #fff',
             bgcolor: color,
             transform: 'translate(-50%, -50%)',
+            animation: 'mark-drop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1)',
           }}
         />
       ))}

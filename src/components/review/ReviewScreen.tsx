@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -26,6 +26,7 @@ import {
   saveMyRating,
   savePlayers,
 } from '../../review/storage';
+import Board from '../Board';
 import ReviewGame, { ReviewableGame } from './ReviewGame';
 
 const OUTCOMES = {
@@ -65,6 +66,8 @@ const ReviewScreen = () => {
   const [games, setGames] = useState<OnlineGame[] | null>(null);
   const [error, setError] = useState('');
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
+  /** The game whose last position is shown beside the list. */
+  const [pointed, setPointed] = useState<string>();
   const [chosen, setChosen] = useState<ReviewableGame | null>(null);
 
   useEffect(() => {
@@ -175,192 +178,249 @@ const ReviewScreen = () => {
       setError(message(reason, 'This game could not be read.'));
     }
   };
+  const preview = games?.find(({ id }) => id === pointed) ?? games?.[0];
   const onlyBullet =
     !!games?.length && games.every(({ speed }) => speed === 'bullet');
 
   return (
-    <Container maxWidth='md' sx={{ py: 4 }}>
-      <Stack spacing={4}>
-        <div>
-          <Typography variant='h4' component='h1' gutterBottom>
-            Pick a game to go through
-          </Typography>
-          <Typography color='text.secondary'>
-            Stockfish checks every move on this computer. The replay stops where
-            you went wrong and shows you how to spot it next time.
-          </Typography>
-        </div>
-
-        <Stack component='form' spacing={1.5} onSubmit={find}>
-          <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
-            <ToggleButtonGroup
-              exclusive
-              size='small'
-              color='primary'
-              value={draft.site}
-              aria-label='Where the games were played'
-              onChange={(_event, site: SiteId | null) =>
-                site && setDraft({ ...draft, site })
-              }
-            >
-              <ToggleButton value='chesscom'>Chess.com</ToggleButton>
-              <ToggleButton value='lichess'>Lichess</ToggleButton>
-            </ToggleButtonGroup>
-            <ToggleButtonGroup
-              exclusive
-              size='small'
-              color='primary'
-              value={draft.isMe}
-              aria-label='Whose games they are'
-              onChange={(_event, isMe: boolean | null) =>
-                isMe !== null && setDraft({ ...draft, isMe })
-              }
-            >
-              <ToggleButton value={true}>My games</ToggleButton>
-              <ToggleButton value={false}>Someone else’s</ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
-          <Stack direction='row' spacing={1} sx={{ maxWidth: 480 }}>
-            <TextField
-              fullWidth
-              size='small'
-              label={`${draft.isMe ? 'Your' : 'Their'} ${SITES[draft.site].name} username`}
-              value={draft.name}
-              autoComplete='off'
-              onChange={(event) =>
-                setDraft({ ...draft, name: event.target.value })
-              }
-            />
-            <Button type='submit' variant='contained' sx={{ flexShrink: 0 }}>
-              Get games
-            </Button>
-          </Stack>
-          {players.length > 0 && (
-            <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
-              {players.map((player) => (
-                <Chip
-                  key={`${player.site}:${player.name.toLowerCase()}`}
-                  label={`${player.name}, ${SITES[player.site].name}${player.isMe ? ' (you)' : ''}`}
-                  color={
-                    search && isSamePlayer(search.player, player)
-                      ? 'primary'
-                      : 'default'
-                  }
-                  onClick={() => showPlayer(player)}
-                  onDelete={() => forget(player)}
-                />
-              ))}
-            </Stack>
-          )}
-        </Stack>
-
-        {search && (
-          <ToggleButtonGroup
-            exclusive
-            size='small'
-            color='primary'
-            value={search.speed ?? 'all'}
-            aria-label='Speed of the games'
-            onChange={(_event, next: Speed | 'all' | null) =>
-              next &&
-              setSearch({ ...search, speed: next === 'all' ? null : next })
-            }
-            sx={{ flexWrap: 'wrap' }}
+    <Container maxWidth='lg' sx={{ py: 4 }}>
+      <Typography variant='h4' component='h1' gutterBottom>
+        Find the move that cost you
+      </Typography>
+      <Typography color='text.secondary' sx={{ mb: 3, maxWidth: 620 }}>
+        Stockfish checks every move on this computer. The replay stops where you
+        went wrong and shows you how to spot it next time.
+      </Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 5,
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: 'minmax(0, 1fr) 320px',
+          },
+          alignItems: 'start',
+        }}
+      >
+        <Stack spacing={3}>
+          <Stack
+            component='form'
+            spacing={1.5}
+            onSubmit={find}
+            sx={{
+              bgcolor: 'background.paper',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1.5,
+              p: 2,
+            }}
           >
-            <ToggleButton value='all'>All</ToggleButton>
-            {(Object.keys(SPEEDS) as Speed[]).map((speed) => (
-              <ToggleButton key={speed} value={speed}>
-                {SPEEDS[speed]}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-        )}
-        {onlyBullet && (
-          <Alert severity='info'>
-            These are all bullet games, with a minute or two each. Many mistakes
-            in them come from the clock, so slower games teach you more.
-          </Alert>
-        )}
-
-        {error && <Alert severity='error'>{error}</Alert>}
-        {search && !games && !error && (
-          <CircularProgress aria-label='Loading games' />
-        )}
-        {games?.length === 0 && (
-          <Typography>
-            No games found{search?.speed ? ' at this speed' : ''}.
-            {search?.player.site === 'chesscom' &&
-              ' Games against bots aren’t in this list, so paste those below.'}
-          </Typography>
-        )}
-        {games && games.length > 0 && (
-          <Box component='ul' sx={{ listStyle: 'none', m: 0, p: 0 }}>
-            {games.map((game) => (
-              <Box
-                component='li'
-                key={game.id}
-                sx={{ borderTop: 1, borderColor: 'divider' }}
+            <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
+              <ToggleButtonGroup
+                exclusive
+                size='small'
+                color='primary'
+                value={draft.site}
+                aria-label='Where the games were played'
+                onChange={(_event, site: SiteId | null) =>
+                  site && setDraft({ ...draft, site })
+                }
               >
-                <ButtonBase
-                  onClick={() => openGame(game)}
-                  sx={{
-                    width: '100%',
-                    display: 'grid',
-                    gridTemplateColumns: {
-                      xs: '3.5rem 1fr auto',
-                      sm: '4rem 1fr 5rem 5rem 5rem 6rem',
-                    },
-                    gap: 1,
-                    textAlign: 'left',
-                    font: 'inherit',
-                    px: 1,
-                    py: 1.5,
-                    '&:hover, &:focus-visible': { bgcolor: '#eef0ff' },
-                  }}
+                <ToggleButton value='chesscom'>Chess.com</ToggleButton>
+                <ToggleButton value='lichess'>Lichess</ToggleButton>
+              </ToggleButtonGroup>
+              <ToggleButtonGroup
+                exclusive
+                size='small'
+                color='primary'
+                value={draft.isMe}
+                aria-label='Whose games they are'
+                onChange={(_event, isMe: boolean | null) =>
+                  isMe !== null && setDraft({ ...draft, isMe })
+                }
+              >
+                <ToggleButton value={true}>My games</ToggleButton>
+                <ToggleButton value={false}>Someone else’s</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
+            <Stack direction='row' spacing={1} sx={{ maxWidth: 480 }}>
+              <TextField
+                fullWidth
+                size='small'
+                label={`${draft.isMe ? 'Your' : 'Their'} ${SITES[draft.site].name} username`}
+                value={draft.name}
+                autoComplete='off'
+                onChange={(event) =>
+                  setDraft({ ...draft, name: event.target.value })
+                }
+              />
+              <Button type='submit' variant='contained' sx={{ flexShrink: 0 }}>
+                Get games
+              </Button>
+            </Stack>
+            {players.length > 0 && (
+              <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
+                {players.map((player) => (
+                  <Chip
+                    key={`${player.site}:${player.name.toLowerCase()}`}
+                    label={`${player.name}, ${SITES[player.site].name}${player.isMe ? ' (you)' : ''}`}
+                    color={
+                      search && isSamePlayer(search.player, player)
+                        ? 'primary'
+                        : 'default'
+                    }
+                    onClick={() => showPlayer(player)}
+                    onDelete={() => forget(player)}
+                  />
+                ))}
+              </Stack>
+            )}
+          </Stack>
+          {search && (
+            <ToggleButtonGroup
+              exclusive
+              size='small'
+              color='primary'
+              value={search.speed ?? 'all'}
+              aria-label='Speed of the games'
+              onChange={(_event, next: Speed | 'all' | null) =>
+                next &&
+                setSearch({ ...search, speed: next === 'all' ? null : next })
+              }
+              sx={{ flexWrap: 'wrap' }}
+            >
+              <ToggleButton value='all'>All</ToggleButton>
+              {(Object.keys(SPEEDS) as Speed[]).map((speed) => (
+                <ToggleButton key={speed} value={speed}>
+                  {SPEEDS[speed]}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+          )}
+          {onlyBullet && (
+            <Alert severity='info'>
+              These are all bullet games, with a minute or two each. Many
+              mistakes in them come from the clock, so slower games teach you
+              more.
+            </Alert>
+          )}
+
+          {error && <Alert severity='error'>{error}</Alert>}
+          {search && !games && !error && (
+            <CircularProgress aria-label='Loading games' />
+          )}
+          {games?.length === 0 && (
+            <Typography>
+              No games found{search?.speed ? ' at this speed' : ''}.
+              {search?.player.site === 'chesscom' &&
+                ' Games against bots aren’t in this list, so paste those below.'}
+            </Typography>
+          )}
+          {games && games.length > 0 && (
+            <Box component='ul' sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              {games.map((game) => (
+                <Box
+                  component='li'
+                  key={game.id}
+                  sx={{ borderTop: 1, borderColor: 'divider' }}
                 >
-                  <Box
-                    component='strong'
-                    sx={{ color: OUTCOMES[game.outcome].color }}
+                  <ButtonBase
+                    onClick={() => openGame(game)}
+                    onMouseEnter={() => setPointed(game.id)}
+                    onFocus={() => setPointed(game.id)}
+                    sx={{
+                      width: '100%',
+                      display: 'grid',
+                      gridTemplateColumns: {
+                        xs: '3.5rem 1fr auto',
+                        sm: '4rem 1fr 5rem 5rem 5rem 6rem',
+                      },
+                      gap: 1.5,
+                      alignItems: 'center',
+                      textAlign: 'left',
+                      font: 'inherit',
+                      px: 1,
+                      py: 1.5,
+                      '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
+                    }}
                   >
-                    {OUTCOMES[game.outcome].label}
-                  </Box>
-                  <span>{game.opponentShown}</span>
-                  <Box
-                    component='span'
-                    sx={{ display: { xs: 'none', sm: 'inline' } }}
-                  >
-                    {game.youAre === 'white' ? 'As White' : 'As Black'}
-                  </Box>
-                  <Box
-                    component='span'
-                    sx={{ display: { xs: 'none', sm: 'inline' } }}
-                  >
-                    {game.speed === 'slow' ? 'Rapid' : SPEEDS[game.speed]}
-                  </Box>
-                  <Box
-                    component='span'
-                    sx={{ display: { xs: 'none', sm: 'inline' } }}
-                  >
-                    {reviewed.has(game.id) ? 'Analysed' : 'New'}
-                  </Box>
-                  <Box component='span' sx={{ color: 'text.secondary' }}>
-                    {game.playedAt.toLocaleDateString(undefined, {
-                      day: 'numeric',
-                      month: 'short',
-                      year:
-                        game.playedAt.getFullYear() === new Date().getFullYear()
-                          ? undefined
-                          : 'numeric',
-                    })}
-                  </Box>
-                </ButtonBase>
-              </Box>
-            ))}
-          </Box>
-        )}
-        <PasteGame players={players} onOpen={setChosen} />
-      </Stack>
+                    <Box
+                      component='strong'
+                      sx={{ color: OUTCOMES[game.outcome].color }}
+                    >
+                      {OUTCOMES[game.outcome].label}
+                    </Box>
+                    <span>{game.opponentShown}</span>
+                    <Box
+                      component='span'
+                      sx={{ display: { xs: 'none', sm: 'inline' } }}
+                    >
+                      {game.youAre === 'white' ? 'As White' : 'As Black'}
+                    </Box>
+                    <Box
+                      component='span'
+                      sx={{ display: { xs: 'none', sm: 'inline' } }}
+                    >
+                      {game.speed === 'slow' ? 'Rapid' : SPEEDS[game.speed]}
+                    </Box>
+                    <Box
+                      component='span'
+                      sx={{ display: { xs: 'none', sm: 'inline' } }}
+                    >
+                      {reviewed.has(game.id) ? 'Analysed' : 'New'}
+                    </Box>
+                    <Box component='span' sx={{ color: 'text.secondary' }}>
+                      {game.playedAt.toLocaleDateString(undefined, {
+                        day: 'numeric',
+                        month: 'short',
+                        year:
+                          game.playedAt.getFullYear() ===
+                          new Date().getFullYear()
+                            ? undefined
+                            : 'numeric',
+                      })}
+                    </Box>
+                  </ButtonBase>
+                </Box>
+              ))}
+            </Box>
+          )}
+          <PasteGame players={players} onOpen={setChosen} />
+        </Stack>
+        {preview && <LastPosition game={preview} />}
+      </Box>
     </Container>
+  );
+};
+
+/** How a game ended, to help you recognise it in the list. */
+const LastPosition = ({ game }: { game: OnlineGame }) => {
+  const last = useMemo(() => {
+    try {
+      return parsePgn(game.pgn).plies.at(-1);
+    } catch {
+      return undefined;
+    }
+  }, [game.pgn]);
+  if (!last) return null;
+  return (
+    <Box
+      aria-hidden
+      sx={{ display: { xs: 'none', md: 'block' }, position: 'sticky', top: 24 }}
+    >
+      <Board
+        id='last-position'
+        fen={last.fenAfter}
+        orientation={game.youAre}
+        lastMove={{ from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) }}
+      />
+      <Typography sx={{ mt: 1.5, fontWeight: 700 }}>
+        {OUTCOMES[game.outcome].label} against {game.opponentShown}
+      </Typography>
+      <Typography variant='body2' color='text.secondary'>
+        How the game ended
+      </Typography>
+    </Box>
   );
 };
 

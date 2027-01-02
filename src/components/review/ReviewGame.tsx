@@ -9,6 +9,8 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
 import { parseFen } from '../../rules/fen';
 import { playMove, startGame } from '../../rules/game';
 import { WHITE } from '../../rules/pieces';
@@ -328,6 +330,14 @@ const ReviewGame = ({
           fen: trial.fen,
           lastMove: moveSquares(trial.uci),
           arrows: trial.reply && [{ ...trial.reply, tone: 'bad' }],
+          badge:
+            trial.verdict === 'best'
+              ? {
+                  square: trial.uci.slice(2, 4),
+                  text: GRADES.best.symbol,
+                  color: GRADES.best.color,
+                }
+              : undefined,
         };
       }
       const lastMove = plies[open.index - 1];
@@ -464,7 +474,7 @@ const ReviewGame = ({
               disabled={current === 0}
               onClick={() => goTo(current - 1)}
             >
-              ◀
+              <ChevronLeft />
             </Button>
             <Button
               variant='contained'
@@ -481,7 +491,7 @@ const ReviewGame = ({
               disabled={current === plies.length}
               onClick={() => goTo(current + 1)}
             >
-              ▶
+              <ChevronRight />
             </Button>
           </Stack>
         </>
@@ -670,7 +680,7 @@ const Summary = ({
                   textAlign: 'left',
                   font: 'inherit',
                   py: 1,
-                  '&:hover, &:focus-visible': { bgcolor: '#eef0ff' },
+                  '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
                 }}
               >
                 <Box

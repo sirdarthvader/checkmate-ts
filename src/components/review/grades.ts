@@ -1,18 +1,25 @@
 import type { Grade } from '../../review/grade';
 import type { Theme } from '../../review/coach';
-import { board } from '../../styles/theme';
 
 /** How each verdict looks and reads, everywhere it is shown. */
 export const GRADES: Record<
   Grade,
   { symbol: string; label: string; color: string }
 > = {
-  best: { symbol: '★', label: 'Best move', color: board.good },
-  good: { symbol: '✓', label: 'Good move', color: board.good },
-  inaccuracy: { symbol: '?!', label: 'Inaccuracy', color: '#9a6700' },
-  mistake: { symbol: '?', label: 'Mistake', color: '#c2500a' },
-  blunder: { symbol: '??', label: 'Blunder', color: board.bad },
-  missedMate: { symbol: '#', label: 'Missed checkmate', color: '#7a1fa2' },
+  best: { symbol: '★', label: 'Best move', color: 'var(--grade-best)' },
+  good: { symbol: '✓', label: 'Good move', color: 'var(--grade-best)' },
+  inaccuracy: {
+    symbol: '?!',
+    label: 'Inaccuracy',
+    color: 'var(--grade-inaccuracy)',
+  },
+  mistake: { symbol: '?', label: 'Mistake', color: 'var(--grade-mistake)' },
+  blunder: { symbol: '??', label: 'Blunder', color: 'var(--grade-blunder)' },
+  missedMate: {
+    symbol: '#',
+    label: 'Missed checkmate',
+    color: 'var(--grade-mate)',
+  },
 };
 
 /** The habit that would have helped, for the end-of-game summary. */

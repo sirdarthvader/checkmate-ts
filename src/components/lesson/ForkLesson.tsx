@@ -224,14 +224,17 @@ const PuzzleDots = ({
             fontWeight: 700,
             border: '2px solid',
             borderColor: i === current ? 'text.primary' : 'divider',
-            color: result === undefined ? 'text.primary' : '#fff',
+            color: result === undefined ? 'text.primary' : 'var(--on-grade)',
             bgcolor:
               result === undefined
                 ? 'transparent'
                 : result
                   ? 'success.main'
                   : 'error.main',
-            '&:focus-visible': { outline: '3px solid #ff6a4d' },
+            '&:focus-visible': {
+              outline: '3px solid',
+              outlineColor: 'primary.main',
+            },
           }}
         >
           {i + 1}

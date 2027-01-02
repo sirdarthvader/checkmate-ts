@@ -93,6 +93,7 @@ const PuzzleScreen = ({
       left={
         <Board
           id='puzzle-board'
+          celebrate={played === SOLVED}
           fen={wrong ? after(fen, wrong) : fen}
           orientation={isWhite ? 'white' : 'black'}
           lastMove={last ? squaresOf(last) : undefined}

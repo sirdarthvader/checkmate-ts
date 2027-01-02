@@ -207,6 +207,7 @@ const Fork = ({
         <>
           <Board
             id='fork-board'
+            celebrate={showsFork && game.status === 'checkmate' && !isYourTurn}
             orientation={youAre}
             fen={showsFork ? game.fen : (real?.fenAfter ?? startFen)}
             lastMove={

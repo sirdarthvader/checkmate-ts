@@ -2,7 +2,6 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { EXAMPLES, QUESTIONS } from '../../lessons/forks';
 import { after, targetsOf } from '../../lessons/fork';
-import { board as colors } from '../../styles/theme';
 import Board from '../Board';
 import { Screen, controls } from '../Screen';
 
@@ -66,7 +65,7 @@ const Examples = ({
             }
             badge={
               isMistake && step === moves.length
-                ? { square, text: '✕', color: colors.bad }
+                ? { square, text: '✕', color: 'var(--grade-blunder)' }
                 : undefined
             }
           />
@@ -116,7 +115,7 @@ const Examples = ({
               aria-current={step === i + 1 ? 'step' : undefined}
               sx={{
                 py: 0.5,
-                opacity: i < step ? 1 : 0.4,
+                opacity: i < step ? 1 : 0.7,
                 fontWeight: step === i + 1 ? 700 : 400,
                 transition: 'opacity 0.3s',
               }}

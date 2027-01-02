@@ -293,10 +293,13 @@ const Line = ({
             px: 1.5,
             py: 0.75,
             borderRadius: 1,
-            opacity: i < step ? 1 : 0.4,
+            opacity: i < step ? 1 : 0.7,
             transition: 'opacity 0.3s',
-            bgcolor: step === i + 1 ? '#e3e7ff' : 'transparent',
-            '&:focus-visible': { outline: '2px solid #2f40cf' },
+            bgcolor: step === i + 1 ? 'action.selected' : 'transparent',
+            '&:focus-visible': {
+              outline: '2px solid',
+              outlineColor: 'primary.main',
+            },
           }}
         >
           <Box

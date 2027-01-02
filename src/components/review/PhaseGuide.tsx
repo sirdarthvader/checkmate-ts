@@ -41,7 +41,7 @@ const PhaseGuide = ({
     <Box
       component='section'
       aria-label='Tips for each part of the game'
-      sx={{ bgcolor: '#eef0ff', borderRadius: 1, p: 2 }}
+      sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 2 }}
     >
       <Tabs
         value={phase}

@@ -76,8 +76,8 @@ const MoveList = ({
               borderRadius: 1,
               font: 'inherit',
               fontWeight: isCurrent ? 700 : 400,
-              bgcolor: isCurrent ? '#e3e7ff' : 'transparent',
-              '&:hover, &:focus-visible': { bgcolor: '#eef0ff' },
+              bgcolor: isCurrent ? 'action.selected' : 'transparent',
+              '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
             }}
           >
             {ply.san}
