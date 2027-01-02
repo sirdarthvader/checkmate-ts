@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  Chip,
   CircularProgress,
   Container,
   Stack,
@@ -12,12 +13,17 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { ChessComGame, fetchRecentGames } from '../../review/chesscom';
+import type { OnlineGame, SiteId, Speed } from '../../review/online';
+import { SITES, ratingIn } from '../../review/sites';
 import { parsePgn } from '../../review/pgn';
 import {
-  loadUsername,
+  Player,
+  isSamePlayer,
+  loadMyRating,
+  loadPlayers,
   reviewedGames,
-  saveUsername,
+  saveMyRating,
+  savePlayers,
 } from '../../review/storage';
 import ReviewGame, { ReviewableGame } from './ReviewGame';
 
@@ -32,31 +38,59 @@ const message = (error: unknown, fallback: string) =>
     ? error.message
     : fallback;
 
+const SPEEDS: Record<Speed, string> = {
+  bullet: 'Bullet',
+  blitz: 'Blitz',
+  slow: 'Rapid and slower',
+};
+
+const MAX_PLAYERS = 8;
+
 const ReviewScreen = () => {
-  const [username, setUsername] = useState(loadUsername);
-  /** The name whose games are listed. A new object asks for a reload. */
-  const [search, setSearch] = useState(() =>
-    username ? { name: username } : null,
+  const [players, setPlayers] = useState(loadPlayers);
+  /** What is typed in the form. */
+  const [draft, setDraft] = useState<Player>(
+    () => players[0] ?? { site: 'chesscom', name: '', isMe: true },
   );
-  const [games, setGames] = useState<ChessComGame[] | null>(null);
+  /** Whose games are listed. A new object asks for a reload. */
+  const [search, setSearch] = useState<{
+    player: Player;
+    speed: Speed | null;
+  } | null>(() => (players[0] ? { player: players[0], speed: null } : null));
+  const [games, setGames] = useState<OnlineGame[] | null>(null);
   const [error, setError] = useState('');
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
   const [chosen, setChosen] = useState<ReviewableGame | null>(null);
 
   useEffect(() => {
     if (!search) return;
+    const { player, speed } = search;
+    const site = SITES[player.site];
     const controller = new AbortController();
     setGames(null);
     setError('');
-    fetchRecentGames(search.name, controller.signal).then(
+    site.fetchGames(player.name, speed, controller.signal).then(
       (found) => {
+        if (controller.signal.aborted) return;
         setGames(found);
-        saveUsername(search.name);
+        setPlayers((known) => {
+          const others = known.filter((other) => !isSamePlayer(other, player));
+          const next = [player, ...others].slice(0, MAX_PLAYERS);
+          savePlayers(next);
+          return next;
+        });
+        const rated = found.find((game) => game.playerRating !== undefined);
+        if (player.isMe && rated?.playerRating) {
+          saveMyRating(rated.playerRating, rated.playedAt);
+        }
       },
       (reason) => {
         if (controller.signal.aborted) return;
         setError(
-          message(reason, 'Could not reach Chess.com. Check your connection.'),
+          message(
+            reason,
+            `Could not reach ${site.name}. Check your connection.`,
+          ),
         );
       },
     );
@@ -81,22 +115,48 @@ const ReviewScreen = () => {
 
   const find = (event: FormEvent) => {
     event.preventDefault();
-    if (username.trim()) setSearch({ name: username.trim() });
+    const name = draft.name.trim();
+    if (name) setSearch({ player: { ...draft, name }, speed: null });
   };
-  const openGame = (game: ChessComGame) => {
+  const showPlayer = (player: Player) => {
+    setDraft(player);
+    setSearch({ player, speed: null });
+  };
+  const forget = (player: Player) => {
+    const left = players.filter((other) => !isSamePlayer(other, player));
+    setPlayers(left);
+    savePlayers(left);
+  };
+  const openGame = (game: OnlineGame) => {
+    if (!search) return;
     try {
       const parsed = parsePgn(game.pgn);
+      const { isMe, site } = search.player;
+      const siteName = SITES[site].name;
+      const who = isMe ? 'You' : game.player;
+      const result = OUTCOMES[game.outcome].label;
       setError('');
       setChosen({
         id: game.id,
-        title: `${OUTCOMES[game.outcome].label} against ${game.opponent}`,
+        title: isMe
+          ? `${result} against ${game.opponent}`
+          : `${game.player} against ${game.opponent}: ${result.toLowerCase()}`,
         detail: [
-          `You played ${game.youAre === 'white' ? 'White' : 'Black'}.`,
-          openingName(parsed.headers.ECOUrl),
+          `${who} played ${game.youAre === 'white' ? 'White' : 'Black'}.`,
+          openingName(parsed.headers),
         ]
           .filter(Boolean)
           .join(' '),
         link: game.id,
+        siteName,
+        player: isMe ? undefined : game.player,
+        yourRating: (isMe ? game.playerRating : undefined) ?? loadMyRating(),
+        opponent: game.opponent,
+        opponentRating: game.opponentRating,
+        ratingNote:
+          site === 'lichess' && game.opponentRating
+            ? `That is about what ${game.opponentShown} on Lichess would be on Chess.com, where ratings run lower.`
+            : undefined,
         youAre: game.youAre,
         parsed,
       });
@@ -104,6 +164,8 @@ const ReviewScreen = () => {
       setError(message(reason, 'This game could not be read.'));
     }
   };
+  const onlyBullet =
+    !!games?.length && games.every(({ speed }) => speed === 'bullet');
 
   return (
     <Container maxWidth='md' sx={{ py: 4 }}>
@@ -118,25 +180,96 @@ const ReviewScreen = () => {
           </Typography>
         </div>
 
-        <Stack
-          component='form'
-          direction='row'
-          spacing={1}
-          onSubmit={find}
-          sx={{ maxWidth: 480 }}
-        >
-          <TextField
-            fullWidth
-            size='small'
-            label='Your Chess.com username'
-            value={username}
-            autoComplete='off'
-            onChange={(event) => setUsername(event.target.value)}
-          />
-          <Button type='submit' variant='contained' sx={{ flexShrink: 0 }}>
-            Get games
-          </Button>
+        <Stack component='form' spacing={1.5} onSubmit={find}>
+          <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
+            <ToggleButtonGroup
+              exclusive
+              size='small'
+              color='primary'
+              value={draft.site}
+              aria-label='Where the games were played'
+              onChange={(_event, site: SiteId | null) =>
+                site && setDraft({ ...draft, site })
+              }
+            >
+              <ToggleButton value='chesscom'>Chess.com</ToggleButton>
+              <ToggleButton value='lichess'>Lichess</ToggleButton>
+            </ToggleButtonGroup>
+            <ToggleButtonGroup
+              exclusive
+              size='small'
+              color='primary'
+              value={draft.isMe}
+              aria-label='Whose games they are'
+              onChange={(_event, isMe: boolean | null) =>
+                isMe !== null && setDraft({ ...draft, isMe })
+              }
+            >
+              <ToggleButton value={true}>My games</ToggleButton>
+              <ToggleButton value={false}>Someone else’s</ToggleButton>
+            </ToggleButtonGroup>
+          </Stack>
+          <Stack direction='row' spacing={1} sx={{ maxWidth: 480 }}>
+            <TextField
+              fullWidth
+              size='small'
+              label={`${draft.isMe ? 'Your' : 'Their'} ${SITES[draft.site].name} username`}
+              value={draft.name}
+              autoComplete='off'
+              onChange={(event) =>
+                setDraft({ ...draft, name: event.target.value })
+              }
+            />
+            <Button type='submit' variant='contained' sx={{ flexShrink: 0 }}>
+              Get games
+            </Button>
+          </Stack>
+          {players.length > 0 && (
+            <Stack direction='row' useFlexGap spacing={1} flexWrap='wrap'>
+              {players.map((player) => (
+                <Chip
+                  key={`${player.site}:${player.name.toLowerCase()}`}
+                  label={`${player.name}, ${SITES[player.site].name}${player.isMe ? ' (you)' : ''}`}
+                  color={
+                    search && isSamePlayer(search.player, player)
+                      ? 'primary'
+                      : 'default'
+                  }
+                  onClick={() => showPlayer(player)}
+                  onDelete={() => forget(player)}
+                />
+              ))}
+            </Stack>
+          )}
         </Stack>
+
+        {search && (
+          <ToggleButtonGroup
+            exclusive
+            size='small'
+            color='primary'
+            value={search.speed ?? 'all'}
+            aria-label='Speed of the games'
+            onChange={(_event, next: Speed | 'all' | null) =>
+              next &&
+              setSearch({ ...search, speed: next === 'all' ? null : next })
+            }
+            sx={{ flexWrap: 'wrap' }}
+          >
+            <ToggleButton value='all'>All</ToggleButton>
+            {(Object.keys(SPEEDS) as Speed[]).map((speed) => (
+              <ToggleButton key={speed} value={speed}>
+                {SPEEDS[speed]}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        {onlyBullet && (
+          <Alert severity='info'>
+            These are all bullet games, with a minute or two each. Many mistakes
+            in them come from the clock, so slower games teach you more.
+          </Alert>
+        )}
 
         {error && <Alert severity='error'>{error}</Alert>}
         {search && !games && !error && (
@@ -144,8 +277,9 @@ const ReviewScreen = () => {
         )}
         {games?.length === 0 && (
           <Typography>
-            No games against other people yet. Games against bots aren’t in this
-            list, so paste those below.
+            No games found{search?.speed ? ' at this speed' : ''}.
+            {search?.player.site === 'chesscom' &&
+              ' Games against bots aren’t in this list, so paste those below.'}
           </Typography>
         )}
         {games && games.length > 0 && (
@@ -163,7 +297,7 @@ const ReviewScreen = () => {
                     display: 'grid',
                     gridTemplateColumns: {
                       xs: '3.5rem 1fr auto',
-                      sm: '4rem 1fr 6rem 6rem 6rem',
+                      sm: '4rem 1fr 5rem 5rem 5rem 6rem',
                     },
                     gap: 1,
                     textAlign: 'left',
@@ -179,14 +313,18 @@ const ReviewScreen = () => {
                   >
                     {OUTCOMES[game.outcome].label}
                   </Box>
-                  <span>
-                    {game.opponent} ({game.opponentRating})
-                  </span>
+                  <span>{game.opponentShown}</span>
                   <Box
                     component='span'
                     sx={{ display: { xs: 'none', sm: 'inline' } }}
                   >
                     {game.youAre === 'white' ? 'As White' : 'As Black'}
+                  </Box>
+                  <Box
+                    component='span'
+                    sx={{ display: { xs: 'none', sm: 'inline' } }}
+                  >
+                    {game.speed === 'slow' ? 'Rapid' : SPEEDS[game.speed]}
                   </Box>
                   <Box
                     component='span'
@@ -198,6 +336,10 @@ const ReviewScreen = () => {
                     {game.playedAt.toLocaleDateString(undefined, {
                       day: 'numeric',
                       month: 'short',
+                      year:
+                        game.playedAt.getFullYear() === new Date().getFullYear()
+                          ? undefined
+                          : 'numeric',
                     })}
                   </Box>
                 </ButtonBase>
@@ -205,7 +347,7 @@ const ReviewScreen = () => {
             ))}
           </Box>
         )}
-        <PasteGame username={username} onOpen={setChosen} />
+        <PasteGame players={players} onOpen={setChosen} />
       </Stack>
     </Container>
   );
@@ -213,10 +355,10 @@ const ReviewScreen = () => {
 
 /** Bot games, and games from anywhere else, come in as text. */
 const PasteGame = ({
-  username,
+  players,
   onOpen,
 }: {
-  username: string;
+  players: readonly Player[];
   onOpen: (game: ReviewableGame) => void;
 }) => {
   const [text, setText] = useState('');
@@ -229,25 +371,33 @@ const PasteGame = ({
     // Pick your side for you when the PGN has your name in it.
     const black = value.match(/\[Black\s+"([^"]*)"\]/)?.[1];
     const white = value.match(/\[White\s+"([^"]*)"\]/)?.[1];
-    const me = username.trim().toLowerCase();
-    if (me && black?.toLowerCase() === me) setSide('black');
-    else if (me && white?.toLowerCase() === me) setSide('white');
+    const isMe = (name?: string) =>
+      players.some(
+        (player) =>
+          player.isMe && player.name.toLowerCase() === name?.toLowerCase(),
+      );
+    if (isMe(black)) setSide('black');
+    else if (isMe(white)) setSide('white');
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     try {
       const parsed = parsePgn(text);
-      const { White = 'White', Black = 'Black', ECOUrl } = parsed.headers;
+      const { White = 'White', Black = 'Black' } = parsed.headers;
+      const they = side === 'white' ? 'black' : 'white';
       onOpen({
         id: `pgn:${parsed.startFen}:${parsed.plies.map((p) => p.uci).join('')}`,
         title: `${White} against ${Black}`,
         detail: [
           `You played ${side === 'white' ? 'White' : 'Black'}.`,
-          openingName(ECOUrl),
+          openingName(parsed.headers),
         ]
           .filter(Boolean)
           .join(' '),
         youAre: side,
+        yourRating: ratingIn(parsed.headers, side) ?? loadMyRating(),
+        opponent: they === 'white' ? White : Black,
+        opponentRating: ratingIn(parsed.headers, they),
         parsed,
       });
     } catch (reason) {
@@ -298,13 +448,17 @@ const PasteGame = ({
   );
 };
 
-/** ".../openings/Queens-Pawn-Opening-Accelerated-London-System-2...e6-3.e3" */
-function openingName(url = ''): string {
-  const name = url
-    .split('/openings/')[1]
-    ?.replace(/-?\d+\..*$/, '')
-    .replace(/-/g, ' ');
-  return name ? `${name}.` : '';
+/**
+ * Lichess names the opening. Chess.com only links to it, as in
+ * ".../openings/Queens-Pawn-Opening-Accelerated-London-System-2...e6-3.e3".
+ */
+function openingName({ Opening, ECOUrl = '' }: Record<string, string>): string {
+  const name =
+    Opening ??
+    ECOUrl.split('/openings/')[1]
+      ?.replace(/-?\d+\..*$/, '')
+      .replace(/-/g, ' ');
+  return name && name !== '?' ? `${name}.` : '';
 }
 
 export default ReviewScreen;

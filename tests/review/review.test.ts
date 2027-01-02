@@ -1,5 +1,7 @@
 import { settle, teach } from '../../src/review/coach';
-import { toGames } from '../../src/review/chesscom';
+import { fromChessCom } from '../../src/review/chesscom';
+import { fromLichess, toChessCom } from '../../src/review/lichess';
+import { ratingIn } from '../../src/review/sites';
 import { gradeMove } from '../../src/review/grade';
 import { ParsedGame, parsePgn } from '../../src/review/pgn';
 import { winChance } from '../../src/review/score';
@@ -112,7 +114,7 @@ describe('settle', () => {
   });
 });
 
-describe('toGames', () => {
+describe('fromChessCom', () => {
   it('works out your side and result, newest first, without variants', () => {
     const side = (username: string, result: string) => ({
       username,
@@ -120,7 +122,7 @@ describe('toGames', () => {
       result,
     });
     const base = { pgn: '1. e4', time_class: 'rapid', rules: 'chess' };
-    const games = toGames(
+    const games = fromChessCom(
       [
         {
           ...base,
@@ -161,5 +163,74 @@ describe('toGames', () => {
       ['b', 'black', 'lost'],
       ['a', 'white', 'won'],
     ]);
+  });
+});
+
+describe('fromLichess', () => {
+  const game = (id: string, rest: object) => ({
+    id,
+    variant: 'standard',
+    speed: 'blitz',
+    createdAt: 1,
+    moves: 'e4',
+    pgn: '1. e4',
+    players: {
+      white: { user: { name: 'Me' }, rating: 1200 },
+      black: { user: { name: 'X' }, rating: 1500, provisional: true },
+    },
+    ...rest,
+  });
+
+  it('works out your side and result, without variants or empty games', () => {
+    const games = fromLichess(
+      [
+        game('a', { winner: 'white' }),
+        game('b', { winner: 'black', speed: 'bullet' }),
+        game('c', {
+          speed: 'classical',
+          players: {
+            white: { aiLevel: 3 },
+            black: { user: { name: 'me' }, rating: 1000 },
+          },
+        }),
+        game('d', { variant: 'chess960' }),
+        game('e', { moves: '' }),
+      ],
+      'ME',
+    );
+    expect(
+      games.map(({ id, youAre, outcome, speed, opponent }) => [
+        id,
+        youAre,
+        outcome,
+        speed,
+        opponent,
+      ]),
+    ).toEqual([
+      ['https://lichess.org/a', 'white', 'won', 'blitz', 'X'],
+      ['https://lichess.org/b', 'white', 'lost', 'bullet', 'X'],
+      ['https://lichess.org/c', 'black', 'drew', 'slow', 'Stockfish level 3'],
+    ]);
+    // An untouched starting rating is not a real one.
+    expect(games[0].opponentRating).toBeUndefined();
+    expect(games[0].playerRating).toBe(toChessCom(1200, 'blitz'));
+  });
+
+  it('puts ratings on the Chess.com scale, pasted games too', () => {
+    expect(toChessCom(1350, 'slow')).toBe(1055);
+    expect(toChessCom(1530, 'bullet')).toBe(950);
+    const headers = { WhiteElo: '1530', BlackElo: '?' };
+    expect(ratingIn(headers, 'white')).toBe(1530);
+    expect(ratingIn(headers, 'black')).toBeUndefined();
+    expect(
+      ratingIn(
+        {
+          ...headers,
+          Site: 'https://lichess.org/abc',
+          Event: 'rated bullet game',
+        },
+        'white',
+      ),
+    ).toBe(950);
   });
 });

@@ -12,9 +12,15 @@ import {
 import type { Lesson, Step } from '../../review/coach';
 import type { Grade } from '../../review/grade';
 import type { Ply } from '../../review/pgn';
+import type { Threat } from '../../review/threat';
 import { GRADES } from './grades';
 
-export type Stage = 'problem' | 'think' | 'better';
+/** You look for the move first, then see what happened, then the answer. */
+export type Stage = 'think' | 'problem' | 'better';
+
+/** Each hint gives away a little more than the one before. */
+export const HINTS = ['threat', 'look', 'piece'] as const;
+export type Hint = (typeof HINTS)[number];
 
 /** A move you tried yourself while looking for the better one. */
 export interface Trial {
@@ -26,6 +32,13 @@ export interface Trial {
 }
 
 interface LessonPanelProps {
+  /** Such as "Turning point 1 of 3". */
+  title: string;
+  /** Whose move it was, when it was not yours. */
+  player?: string;
+  moveNumber: number;
+  /** Their move just before, or undefined at the start. */
+  theirMove?: string;
   moveName: string;
   ply: Ply;
   grade: Grade;
@@ -33,50 +46,73 @@ interface LessonPanelProps {
   stage: Stage;
   /** How many moves of the current line are on the board. */
   step: number;
-  hintShown: boolean;
+  hints: readonly Hint[];
+  /** Undefined while it is being worked out. */
+  threat?: Threat;
   trial: Trial | null;
   onStage: (stage: Stage) => void;
   onStep: (step: number) => void;
   onReplay: () => void;
+  canHint: boolean;
   onHint: () => void;
   onRetry: () => void;
+  /** Starts a new game from here with the given move. */
+  onPlayOn: (uci: string) => void;
   onContinue: () => void;
   onClose: () => void;
 }
 
 const LessonPanel = ({
+  title,
+  player,
+  moveNumber,
+  theirMove,
   moveName,
   ply,
   grade,
   lesson,
   stage,
   step,
-  hintShown,
+  hints,
+  threat,
   trial,
   onStage,
   onStep,
   onReplay,
+  canHint,
   onHint,
   onRetry,
+  onPlayOn,
   onContinue,
   onClose,
 }: LessonPanelProps) => (
   <Stack spacing={2}>
-    <div>
-      <Typography sx={{ color: GRADES[grade].color, fontWeight: 700 }}>
-        {GRADES[grade].label}: {moveName}
-      </Typography>
-      <Typography variant='h5' component='h2'>
-        {lesson.headline}
-      </Typography>
-      {ply.spent !== undefined && ply.clock !== undefined && (
-        <Typography variant='body2' color='text.secondary'>
-          You spent {Math.round(ply.spent)}{' '}
-          {Math.round(ply.spent) === 1 ? 'second' : 'seconds'} on it, with{' '}
-          {clockText(ply.clock)} left.
+    {stage === 'think' ? (
+      <div>
+        <Typography sx={{ color: 'primary.main', fontWeight: 700 }}>
+          {title}
         </Typography>
-      )}
-    </div>
+        <Typography variant='h5' component='h2'>
+          Move {moveNumber}: what would you play?
+        </Typography>
+      </div>
+    ) : (
+      <div>
+        <Typography sx={{ color: GRADES[grade].color, fontWeight: 700 }}>
+          {GRADES[grade].label}: {moveName}
+        </Typography>
+        <Typography variant='h5' component='h2'>
+          {lesson.headline}
+        </Typography>
+        {ply.spent !== undefined && ply.clock !== undefined && (
+          <Typography variant='body2' color='text.secondary'>
+            {player ?? 'You'} spent {Math.round(ply.spent)}{' '}
+            {Math.round(ply.spent) === 1 ? 'second' : 'seconds'} on it, with{' '}
+            {clockText(ply.clock)} left.
+          </Typography>
+        )}
+      </div>
+    )}
 
     <ToggleButtonGroup
       exclusive
@@ -87,55 +123,68 @@ const LessonPanel = ({
       onChange={(_event, next: Stage | null) => next && onStage(next)}
       aria-label='Parts of this lesson'
     >
-      <ToggleButton value='problem'>What went wrong</ToggleButton>
-      <ToggleButton value='think'>How to think</ToggleButton>
+      <ToggleButton value='think'>Your turn</ToggleButton>
+      <ToggleButton value='problem'>
+        {player ? 'What they played' : 'What you played'}
+      </ToggleButton>
       <ToggleButton value='better'>The better move</ToggleButton>
     </ToggleButtonGroup>
+
+    {stage === 'think' && (
+      <>
+        <Typography>
+          {theirMove
+            ? `They just played ${theirMove}. Before you plan anything, ask what that move attacks. Then find your move on the board.`
+            : 'Find your move on the board.'}
+        </Typography>
+        {hints.includes('threat') && (
+          <HintText title='What they want'>
+            {threat ? threat.text : 'Looking at their best move…'}
+          </HintText>
+        )}
+        {hints.includes('look') && (
+          <HintText title={lesson.think.question}>{lesson.think.hint}</HintText>
+        )}
+        {hints.includes('piece') && (
+          <HintText title='Which piece'>
+            Move the ringed piece, on {lesson.better.steps[0]?.from}.
+          </HintText>
+        )}
+        <Box aria-live='polite'>
+          <TrialResult trial={trial} />
+        </Box>
+        <Actions>
+          {isGood(trial) && (
+            <Button variant='contained' onClick={() => onPlayOn(trial.uci)}>
+              Play on with {trial.san}
+            </Button>
+          )}
+          {trial && trial.verdict !== 'checking' && !isGood(trial) && (
+            <Button variant='contained' onClick={onRetry}>
+              Try another move
+            </Button>
+          )}
+          {canHint && !isGood(trial) && (
+            <Button variant='outlined' onClick={onHint}>
+              {hints.length === 0 ? 'Give me a hint' : 'Another hint'}
+            </Button>
+          )}
+          <Button onClick={() => onStage('problem')}>
+            See what {player ?? 'I'} played
+          </Button>
+        </Actions>
+      </>
+    )}
 
     {stage === 'problem' && (
       <>
         <Typography>{lesson.problem.text}</Typography>
         <Line steps={lesson.problem.steps} step={step} onStep={onStep} />
         <Actions>
-          <Button variant='contained' onClick={() => onStage('think')}>
-            How could I have seen it?
-          </Button>
-          <Button onClick={onReplay}>Show it again</Button>
-        </Actions>
-      </>
-    )}
-
-    {stage === 'think' && (
-      <>
-        <Typography color='text.secondary'>
-          Back to your position. Before you moved, the question to ask was:
-        </Typography>
-        <Typography sx={{ fontSize: '1.2rem', fontWeight: 700 }}>
-          {lesson.think.question}
-        </Typography>
-        {hintShown && <Typography>{lesson.think.hint}</Typography>}
-        <Box aria-live='polite'>
-          <TrialResult trial={trial} />
-        </Box>
-        <Actions>
-          {trial &&
-            trial.verdict !== 'checking' &&
-            trial.verdict !== 'best' && (
-              <Button variant='contained' onClick={onRetry}>
-                Try another move
-              </Button>
-            )}
-          {!hintShown && (
-            <Button variant='outlined' onClick={onHint}>
-              Give me a hint
-            </Button>
-          )}
-          <Button
-            variant={trial?.verdict === 'best' ? 'contained' : 'text'}
-            onClick={() => onStage('better')}
-          >
+          <Button variant='contained' onClick={() => onStage('better')}>
             Show the better move
           </Button>
+          <Button onClick={onReplay}>Show it again</Button>
         </Actions>
       </>
     )}
@@ -144,10 +193,19 @@ const LessonPanel = ({
       <>
         <Typography>{lesson.better.text}</Typography>
         <Line steps={lesson.better.steps} step={step} onStep={onStep} />
+        <Typography>
+          <strong>Ask yourself next time:</strong> {lesson.think.question}
+        </Typography>
         <Actions>
-          <Button variant='contained' onClick={onContinue}>
-            Continue the game
-          </Button>
+          {lesson.better.steps[0] && (
+            <Button
+              variant='contained'
+              onClick={() => onPlayOn(lesson.better.uci)}
+            >
+              Play on with {lesson.better.steps[0].san}
+            </Button>
+          )}
+          <Button onClick={onContinue}>Continue the game</Button>
           <Button onClick={onReplay}>Show it again</Button>
         </Actions>
       </>
@@ -161,9 +219,25 @@ const LessonPanel = ({
   </Stack>
 );
 
+const isGood = (trial: Trial | null): trial is Trial =>
+  trial?.verdict === 'best' || trial?.verdict === 'fine';
+
+const HintText = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) => (
+  <div>
+    <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+    <Typography>{children}</Typography>
+  </div>
+);
+
 const TrialResult = ({ trial }: { trial: Trial | null }) => {
   if (!trial) {
-    return <Alert severity='info'>Find a better move on the board.</Alert>;
+    return <Alert severity='info'>Drag a piece, or click it.</Alert>;
   }
   const { san, verdict, reply } = trial;
   switch (verdict) {
@@ -174,7 +248,8 @@ const TrialResult = ({ trial }: { trial: Trial | null }) => {
     case 'fine':
       return (
         <Alert severity='success'>
-          {san} is good too. The engine likes another move slightly more.
+          {san} works too. You don’t need the engine’s favourite, just a move
+          that keeps you safe.
         </Alert>
       );
     case 'worse':
@@ -237,7 +312,7 @@ const Line = ({
   </Box>
 );
 
-const Actions = ({ children }: { children: ReactNode }) => (
+export const Actions = ({ children }: { children: ReactNode }) => (
   <Stack direction='row' useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
     {children}
   </Stack>

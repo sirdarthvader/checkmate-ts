@@ -1,3 +1,4 @@
+import type { SiteId } from './online';
 import type { Evaluation } from './score';
 
 /**
@@ -48,20 +49,57 @@ export const saveEvaluations = (
 export const reviewedGames = async (): Promise<Set<string>> =>
   new Set((await run('readonly', (store) => store.getAllKeys())).map(String));
 
-const USERNAME = 'checkmate-ts:chess-com-name';
+/** Someone whose games you have looked up. */
+export interface Player {
+  site: SiteId;
+  name: string;
+  isMe: boolean;
+}
 
-export function loadUsername(): string {
+const PLAYERS = 'checkmate-ts:players';
+const MY_RATING = 'checkmate-ts:my-rating';
+
+export const isSamePlayer = (a: Player, b: Player): boolean =>
+  a.site === b.site && a.name.toLowerCase() === b.name.toLowerCase();
+
+/** Most recently looked up first. */
+export function loadPlayers(): Player[] {
   try {
-    return localStorage.getItem(USERNAME) ?? '';
+    const saved = JSON.parse(localStorage.getItem(PLAYERS) ?? 'null');
+    return Array.isArray(saved) ? saved : [];
   } catch {
-    return '';
+    return [];
   }
 }
 
-export function saveUsername(name: string): void {
+export function savePlayers(players: Player[]): void {
+  write(PLAYERS, JSON.stringify(players));
+}
+
+/** Your latest known rating, so tips fit you when you study someone else. */
+export function loadMyRating(): number | undefined {
+  return readMyRating()?.rating;
+}
+
+/** Keeps the rating from your most recent game, whichever site it was on. */
+export function saveMyRating(rating: number, playedAt: Date): void {
+  const at = playedAt.getTime();
+  if (at < (readMyRating()?.at ?? 0)) return;
+  write(MY_RATING, JSON.stringify({ rating, at }));
+}
+
+function readMyRating(): { rating: number; at: number } | null {
   try {
-    localStorage.setItem(USERNAME, name);
+    return JSON.parse(localStorage.getItem(MY_RATING) ?? 'null');
   } catch {
-    // Without storage the name just has to be typed again next time.
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Without storage it just has to be typed again next time.
   }
 }

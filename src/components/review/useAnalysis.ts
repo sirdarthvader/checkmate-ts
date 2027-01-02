@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Engine } from '../../review/engine';
+import { Engine, RankedMove } from '../../review/engine';
 import { settledEvaluation } from '../../review/grade';
 import type { ParsedGame } from '../../review/pgn';
 import type { Evaluation } from '../../review/score';
@@ -54,5 +54,10 @@ export function useAnalysis(gameId: string, game: ParsedGame) {
     return engine.current.evaluate(fen);
   }, []);
 
-  return { evaluations, failed, evaluate };
+  const rank = useCallback((fen: string): Promise<RankedMove[]> => {
+    if (!engine.current) return Promise.reject(new Error('No engine'));
+    return engine.current.rank(fen);
+  }, []);
+
+  return { evaluations, failed, evaluate, rank };
 }

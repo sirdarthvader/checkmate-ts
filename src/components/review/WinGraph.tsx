@@ -7,7 +7,10 @@ interface WinGraphProps {
   total: number;
   current: number;
   marks: { index: number; color: string }[];
-  onSelect: (index: number) => void;
+  /** A "what if" line that leaves the real game at move `from`. */
+  branch?: { from: number; chances: readonly number[] };
+  /** Without this the graph is only there to look at. */
+  onSelect?: (index: number) => void;
 }
 
 /** The whole game at a glance: up is good for you. Click to jump there. */
@@ -16,6 +19,7 @@ const WinGraph = ({
   total,
   current,
   marks,
+  branch,
   onSelect,
 }: WinGraphProps) => {
   const x = (index: number) => (index / Math.max(1, total)) * 100;
@@ -23,7 +27,7 @@ const WinGraph = ({
   const jump = (event: MouseEvent<HTMLElement>) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const at = Math.round(((event.clientX - left) / width) * total);
-    onSelect(Math.max(0, Math.min(total, at)));
+    onSelect?.(Math.max(0, Math.min(total, at)));
   };
   return (
     <Box
@@ -35,7 +39,7 @@ const WinGraph = ({
         height: 72,
         bgcolor: 'rgba(18, 23, 66, 0.55)',
         borderRadius: 1,
-        cursor: 'pointer',
+        cursor: onSelect && 'pointer',
       }}
     >
       <Box
@@ -59,6 +63,18 @@ const WinGraph = ({
           strokeDasharray='4 4'
           vectorEffect='non-scaling-stroke'
         />
+        {branch && branch.chances.length > 1 && (
+          <polyline
+            fill='none'
+            stroke='#ffd36b'
+            strokeWidth={4}
+            strokeLinejoin='round'
+            vectorEffect='non-scaling-stroke'
+            points={branch.chances
+              .map((chance, i) => `${x(branch.from + i)},${100 - chance}`)
+              .join(' ')}
+          />
+        )}
         <line
           x1={x(current)}
           x2={x(current)}

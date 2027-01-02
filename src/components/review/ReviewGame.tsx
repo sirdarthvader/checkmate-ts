@@ -18,14 +18,18 @@ import {
   gradeMove,
   hasLesson,
   settledEvaluation,
-  stopsReplay,
 } from '../../review/grade';
 import { ParsedGame, findUci } from '../../review/pgn';
 import { winChance } from '../../review/score';
+import { Threat, findThreat } from '../../review/threat';
+import { Phase, PHASES, levelFor, phaseOf } from '../../review/tips';
+import { turningPoints } from '../../review/turningPoints';
 import Board, { BoardArrow } from '../Board';
 import { Screen, controls } from '../Screen';
-import LessonPanel, { Stage, Trial } from './LessonPanel';
+import Fork from './Fork';
+import LessonPanel, { HINTS, Hint, Stage, Trial } from './LessonPanel';
 import MoveList from './MoveList';
+import PhaseGuide from './PhaseGuide';
 import WinGraph from './WinGraph';
 import { GRADES, HABITS } from './grades';
 import { useAnalysis } from './useAnalysis';
@@ -34,7 +38,17 @@ export interface ReviewableGame {
   id: string;
   title: string;
   detail: string;
+  /** Where to see it online, and what that site is called. */
   link?: string;
+  siteName?: string;
+  /** Set when these are someone else's moves, and you sit in their seat. */
+  player?: string;
+  /** Your own rating, which decides the tips. */
+  yourRating?: number;
+  opponent: string;
+  opponentRating?: number;
+  /** Anything worth saying about how that rating was worked out. */
+  ratingNote?: string;
   youAre: 'white' | 'black';
   parsed: ParsedGame;
 }
@@ -46,7 +60,8 @@ interface OpenLesson {
   step: number;
   /** Whether the line is playing by itself. */
   running: boolean;
-  hintShown: boolean;
+  hints: readonly Hint[];
+  threat?: Threat;
   trial: Trial | null;
 }
 
@@ -63,7 +78,7 @@ const ReviewGame = ({
 }) => {
   const { parsed, youAre } = game;
   const { plies, startFen } = parsed;
-  const { evaluations, failed, evaluate } = useAnalysis(game.id, parsed);
+  const { evaluations, failed, evaluate, rank } = useAnalysis(game.id, parsed);
 
   /** How many moves have been played on the board. */
   const [current, setCurrent] = useState(0);
@@ -71,6 +86,8 @@ const ReviewGame = ({
   const [open, setOpen] = useState<OpenLesson | null>(null);
   /** The move whose lesson was just shown, so Play doesn't show it again. */
   const [explained, setExplained] = useState<number | null>(null);
+  /** The game being played out from a different move. */
+  const [fork, setFork] = useState<{ index: number; uci: string } | null>(null);
   const trialNumber = useRef(0);
 
   const startsWhite = useMemo(
@@ -113,24 +130,31 @@ const ReviewGame = ({
   );
 
   const isAnalysed = evaluations.length === plies.length + 1;
+  // Which moves cost the most is only known once all of them are checked.
+  const turning = useMemo(
+    () => (isAnalysed ? turningPoints(graded, isYours) : []),
+    [isAnalysed, graded, isYours],
+  );
   const lesson = open && lessons.get(open.index);
   const lines = {
-    problem: lesson?.problem.steps ?? [],
     think: [],
+    problem: lesson?.problem.steps ?? [],
     better: lesson?.better.steps ?? [],
   };
   const steps = open ? lines[open.stage] : [];
 
-  const showLesson = (index: number, stage: Stage = 'problem') => {
+  const showLesson = (index: number, stage: Stage = 'think') => {
     trialNumber.current++;
-    setCurrent(index + 1);
+    // Before you answer, the board must not show what you played.
+    setCurrent(stage === 'think' ? index : index + 1);
+    setPlaying(false);
     setOpen({
       index,
       stage,
       // Your own move is already on the board when the lesson starts.
       step: stage === 'problem' ? 1 : 0,
       running: true,
-      hintShown: false,
+      hints: [],
       trial: null,
     });
   };
@@ -155,22 +179,49 @@ const ReviewGame = ({
     setOpen(null);
     setPlaying(current < plies.length);
   };
+  const nextHint = (() => {
+    if (!open || !lesson) return;
+    const { hints, threat } = open;
+    const [arrow] = lesson.think.arrows;
+    const isSameArrow =
+      threat?.arrow &&
+      arrow?.from === threat.arrow.from &&
+      arrow.to === threat.arrow.to;
+    return HINTS.find((hint) => {
+      if (hints.includes(hint)) return false;
+      // Skip a hint that would only repeat the one before it.
+      if (hint === 'look') return !isSameArrow;
+      if (hint === 'piece') return lesson.theme !== 'position';
+      return true;
+    });
+  })();
+  const giveHint = () => {
+    if (!open || !nextHint) return;
+    trialNumber.current++;
+    const { index } = open;
+    const next = nextHint;
+    setOpen({ ...open, hints: [...open.hints, next], trial: null });
+    if (next !== 'threat') return;
+    findThreat(plies[index].fenBefore, evaluate).then(
+      (found) =>
+        setOpen((o) => (o?.index === index ? { ...o, threat: found } : o)),
+      () => {},
+    );
+  };
 
-  // Play the game, stopping to explain your mistakes.
+  // Play the game, stopping just before each turning point.
   const last = current - 1;
-  const stopsHere =
-    lessons.has(last) && stopsReplay(graded[last].grade) && explained !== last;
-  const isWaiting =
-    playing && !open && !failed && !isAnalysed && evaluations.length <= current;
+  const stopsHere = turning.includes(current) && explained !== current;
+  const isWaiting = playing && !failed && !isAnalysed;
   useEffect(() => {
     if (!playing || open || isWaiting) return;
     const timer = window.setTimeout(() => {
-      if (stopsHere) showLesson(last);
+      if (stopsHere) showLesson(current);
       else if (current < plies.length) setCurrent(current + 1);
       else setPlaying(false);
     }, MOVE_MS);
     return () => window.clearTimeout(timer);
-  }, [playing, open, isWaiting, stopsHere, last, current, plies.length]);
+  }, [playing, open, isWaiting, stopsHere, current, plies.length]);
 
   // Act out the line of the open lesson.
   const running = open?.running && open.step < steps.length;
@@ -185,6 +236,7 @@ const ReviewGame = ({
   }, [running, step, open?.stage]);
 
   useEffect(() => {
+    if (fork) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (target.closest('input, textarea') || event.metaKey || event.altKey) {
@@ -200,7 +252,7 @@ const ReviewGame = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [goTo, togglePlay, current, open]);
+  }, [goTo, togglePlay, current, open, fork]);
 
   const tryMove = async (uci: string) => {
     if (!open) return;
@@ -270,7 +322,7 @@ const ReviewGame = ({
     }
     const { fenBefore } = plies[open.index];
     if (open.stage === 'think') {
-      const { trial, hintShown } = open;
+      const { trial, hints, threat } = open;
       if (trial) {
         return {
           fen: trial.fen,
@@ -278,13 +330,39 @@ const ReviewGame = ({
           arrows: trial.reply && [{ ...trial.reply, tone: 'bad' }],
         };
       }
-      if (!hintShown) return { fen: fenBefore };
-      const tone = lesson.theme === 'missedMate' ? 'hint' : 'bad';
-      return {
+      const lastMove = plies[open.index - 1];
+      const shown = {
         fen: fenBefore,
-        arrows: lesson.think.arrows.map((arrow) => ({ ...arrow, tone })),
-        rings: lesson.think.rings.map((square) => ({ square, tone: 'hint' })),
+        lastMove: lastMove && moveSquares(lastMove.uci),
       };
+      // Only the newest hint is drawn, so the board stays readable.
+      switch (hints[hints.length - 1]) {
+        case 'threat':
+          return {
+            ...shown,
+            arrows: threat?.arrow && [
+              { ...threat.arrow, tone: threat.isReal ? 'bad' : 'hint' },
+            ],
+          };
+        case 'look': {
+          const tone = lesson.theme === 'missedMate' ? 'hint' : 'bad';
+          return {
+            ...shown,
+            arrows: lesson.think.arrows.map((arrow) => ({ ...arrow, tone })),
+            rings: lesson.think.rings.map((square) => ({
+              square,
+              tone: 'hint',
+            })),
+          };
+        }
+        case 'piece':
+          return {
+            ...shown,
+            rings: [{ square: lesson.better.uci.slice(0, 2), tone: 'hint' }],
+          };
+        default:
+          return shown;
+      }
     }
     const shown = steps[step - 1];
     const next = steps[step];
@@ -309,11 +387,53 @@ const ReviewGame = ({
   })();
 
   const firstNumber = Number(startFen.split(' ')[5]);
+  const moveNumber = (index: number) =>
+    firstNumber + Math.floor((index + (startsWhite ? 0 : 1)) / 2);
   const moveName = (index: number) => {
     const slot = index + (startsWhite ? 0 : 1);
-    return `${firstNumber + Math.floor(slot / 2)}${slot % 2 ? '…' : '.'}${plies[index].san}`;
+    return `${moveNumber(index)}${slot % 2 ? '…' : '.'}${plies[index].san}`;
   };
 
+  const { player, yourRating } = game;
+  const costliest = useMemo(() => {
+    const found: Partial<Record<Phase, { index: number; cost: number }>> = {};
+    graded.forEach(({ before, after }, index) => {
+      if (!lessons.has(index)) return;
+      const phase = phaseOf(parseFen(plies[index].fenBefore));
+      const cost = before - after;
+      if (cost > (found[phase]?.cost ?? 0)) found[phase] = { index, cost };
+    });
+    return found;
+  }, [graded, lessons, plies]);
+  const costliestText = Object.fromEntries(
+    Object.entries(costliest).map(([phase, { index }]) => [
+      phase,
+      `${player ? `${player}’s` : 'Your'} costliest ${PHASES[phase as Phase].toLowerCase()} move was ${moveName(index)}: from ${Math.round(graded[index].before)}% to ${Math.round(graded[index].after)}%.`,
+    ]),
+  );
+
+  if (fork) {
+    return (
+      <Fork
+        youAre={youAre}
+        player={player}
+        yourRating={yourRating}
+        opponent={game.opponent}
+        opponentRating={game.opponentRating}
+        ratingNote={game.ratingNote}
+        plies={plies}
+        index={fork.index}
+        before={evaluations[fork.index]}
+        firstMove={fork.uci}
+        chances={chances}
+        evaluate={evaluate}
+        rank={rank}
+        onExit={() => setFork(null)}
+      />
+    );
+  }
+
+  const point = open ? turning.indexOf(open.index) : -1;
   return (
     <Screen
       left={
@@ -369,22 +489,30 @@ const ReviewGame = ({
     >
       {open && lesson ? (
         <LessonPanel
+          title={
+            point >= 0
+              ? `Turning point ${point + 1} of ${turning.length}`
+              : 'A move to look at again'
+          }
+          player={player}
+          moveNumber={moveNumber(open.index)}
+          theirMove={plies[open.index - 1]?.san}
           moveName={moveName(open.index)}
           ply={plies[open.index]}
           grade={graded[open.index].grade}
           lesson={lesson}
           stage={open.stage}
           step={open.step}
-          hintShown={open.hintShown}
+          hints={open.hints}
+          threat={open.threat}
           trial={open.trial}
           onStage={(stage) => showLesson(open.index, stage)}
           onStep={(to) => setOpen({ ...open, step: to, running: false })}
           onReplay={() => showLesson(open.index, open.stage)}
-          onHint={() => {
-            trialNumber.current++;
-            setOpen({ ...open, hintShown: true, trial: null });
-          }}
+          canHint={nextHint !== undefined}
+          onHint={giveHint}
           onRetry={() => setOpen({ ...open, trial: null })}
+          onPlayOn={(uci) => setFork({ index: open.index, uci })}
           onContinue={continueGame}
           onClose={() => {
             setPlaying(false);
@@ -405,10 +533,16 @@ const ReviewGame = ({
               {game.detail}{' '}
               {game.link && (
                 <Link href={game.link} target='_blank' rel='noreferrer'>
-                  See it on Chess.com
+                  See it on {game.siteName}
                 </Link>
               )}
             </Typography>
+            {player && (
+              <Typography sx={{ mt: 1 }}>
+                You are in {player}’s seat. At each turning point, try to find a
+                better move than {player} did.
+              </Typography>
+            )}
           </div>
           {failed ? (
             <Alert severity='error'>
@@ -418,6 +552,8 @@ const ReviewGame = ({
           ) : isAnalysed ? (
             <Summary
               lessons={lessons}
+              points={turning}
+              focus={levelFor(yourRating).focus}
               graded={graded}
               moveName={moveName}
               onOpen={showLesson}
@@ -435,11 +571,30 @@ const ReviewGame = ({
               />
             </Box>
           )}
-          {lessons.has(last) && (
-            <Button variant='contained' onClick={() => showLesson(last)}>
-              Explain {moveName(last)}
-            </Button>
+          {turning.includes(current) ? (
+            <Alert
+              severity='warning'
+              action={
+                <Button color='inherit' onClick={() => showLesson(current)}>
+                  Try it
+                </Button>
+              }
+            >
+              <strong>Turning point.</strong> What would you play here?
+            </Alert>
+          ) : (
+            lessons.has(last) && (
+              <Button variant='contained' onClick={() => showLesson(last)}>
+                Try again from before {moveName(last)}
+              </Button>
+            )
           )}
+          <PhaseGuide
+            fen={view.fen}
+            youAre={youAre}
+            rating={yourRating}
+            costliest={costliestText}
+          />
           <MoveList
             plies={plies}
             graded={graded}
@@ -457,16 +612,24 @@ const ReviewGame = ({
 /** What to take away from the game: one habit, then the moments behind it. */
 const Summary = ({
   lessons,
+  points,
+  focus,
   graded,
   moveName,
   onOpen,
 }: {
   lessons: Map<number, Lesson>;
+  points: readonly number[];
+  /** What matters most at your rating. */
+  focus: string;
   graded: readonly GradedMove[];
   moveName: (index: number) => string;
   onOpen: (index: number) => void;
 }) => {
-  const big = [...lessons].filter(([i]) => stopsReplay(graded[i].grade));
+  const big = points.flatMap((index) => {
+    const lesson = lessons.get(index);
+    return lesson ? [[index, lesson] as const] : [];
+  });
   if (big.length === 0) {
     return (
       <Alert severity='success'>
@@ -486,8 +649,8 @@ const Summary = ({
       </Typography>
       <Typography color='text.secondary' sx={{ mb: 1.5 }}>
         {count === 1
-          ? 'That is the habit to work on after this game.'
-          : `That habit would have helped ${count} times in this game.`}
+          ? focus
+          : `That habit would have helped at ${count} of these turning points. ${focus}`}
       </Typography>
       <Box component='ul' sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {big.map(([index, { headline }]) => {

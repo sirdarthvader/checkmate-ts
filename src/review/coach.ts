@@ -52,7 +52,7 @@ export interface Lesson {
     rings: string[];
   };
   /** The better move, acted out from the position you had. */
-  better: { text: string; steps: Step[] };
+  better: { text: string; uci: string; steps: Step[] };
 }
 
 const MAX_STEPS = 7;
@@ -134,6 +134,7 @@ export function teach(
     ),
     better: {
       text: betterText(best, gain, yourMate, theme, graded.before),
+      uci: before.line[0],
       steps: gain.steps,
     },
   };
@@ -397,7 +398,7 @@ function tradeText({ won, lost }: Settled): string {
   return `you lose ${listPieces(lost)} and get ${listPieces(won)}`;
 }
 
-function listPieces(pieces: number[]): string {
+export function listPieces(pieces: number[]): string {
   const counts = new Map<string, number>();
   for (const piece of [...pieces].sort((a, b) => worth(b) - worth(a))) {
     const name = pieceName(piece);
